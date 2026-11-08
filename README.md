@@ -90,6 +90,8 @@ You know it worked when the prompt starts with `(.venv)`.
 | `code` is not recognized | VS Code's command-line launcher is not on PATH | In VS Code: **Ctrl+Shift+P → Shell Command: Install 'code' command in PATH**, or use File → Open Folder |
 | `ModuleNotFoundError: No module named 'scipy'` | Overcooked-AI was installed from PyPI (`pip install overcooked-ai`, old 1.1.0) | Uninstall it and use `uv pip install -r requirements.txt` instead |
 | `requires a different Python` | Environment is not Python 3.10 | Recreate it: `uv venv --python 3.10 .venv` |
+| `git clone` says `Repository not found` or asks for a login | The repo is private and you are not a collaborator yet, or Git is not signed in to GitHub | Ask Roberto for the collaborator invite, accept it on GitHub, then clone again (sign in when prompted) |
+| `uv python install` warns `... is not on your PATH` | uv's own Python folder is not on PATH | Safe to ignore: the project uses the Python inside `.venv` |
 
 To get the latest README and code later: `git pull` from the project folder.
 
