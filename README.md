@@ -50,25 +50,48 @@ uv venv --python 3.10 .venv
 uv pip install -r requirements.txt
 ```
 
-Windows troubleshooting:
-
-| Error | Fix |
-|---|---|
-| `uv` is not recognized | Install uv (command above), then open a **new** terminal |
-| `source` is not recognized | That is the macOS/Linux command; use `.venv\Scripts\activate` |
-| "running scripts is disabled on this system" | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once (company laptop: `Set-ExecutionPolicy -Scope Process Bypass` for the current terminal only) |
-| `Filename too long` during install | Run `git config --global core.longpaths true`; if it persists, `$env:UV_CACHE_DIR = "C:\uvc"` and retry |
-
-In VS Code, open the folder (`code .`), then **Ctrl+Shift+P → Python: Select Interpreter →
-`.venv\Scripts\python.exe`**. New terminals will activate `.venv` automatically.
+You do **not** need to download Python yourself: `uv python install 3.10` fetches it. (If you
+install it manually anyway, note that 3.10.11 is the last 3.10 release with Windows/macOS
+installers on python.org.)
 
 ### Option B: conda
 
 ```bash
 conda create -n overcooked python=3.10 -y
 conda activate overcooked
-pip install -r requirements.txt
+pip install -r requirements.txt    # Windows: run `git config --global core.longpaths true` first
 ```
+
+### VS Code
+
+1. Open the project folder: `code .` from the project root, or **File → Open Folder**.
+2. **Ctrl+Shift+P → Python: Select Interpreter →** `.venv\Scripts\python.exe` (Windows) or
+   `.venv/bin/python` (macOS/Linux).
+3. New terminals (**Ctrl+`**) then activate `.venv` automatically. To activate by hand, use
+   the command for the terminal's shell:
+
+| Terminal shell | Activate command |
+|---|---|
+| PowerShell (Windows default) | `.venv\Scripts\activate` |
+| Command Prompt (cmd) | `.venv\Scripts\activate.bat` |
+| Git Bash | `source .venv/Scripts/activate` |
+| macOS / Linux | `source .venv/bin/activate` |
+
+You know it worked when the prompt starts with `(.venv)`.
+
+### Troubleshooting
+
+| Error | Cause | Fix |
+|---|---|---|
+| `uv` is not recognized | uv not installed, or terminal opened before installing | Install uv (command above), then open a **new** terminal |
+| `source` is not recognized | `source` is the macOS/Linux command | Windows PowerShell: `.venv\Scripts\activate` |
+| "running scripts is disabled on this system" | Windows PowerShell execution policy | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once. Company laptop that refuses it: `Set-ExecutionPolicy -Scope Process Bypass` (current terminal only), or use a cmd terminal with `.venv\Scripts\activate.bat` |
+| `Filename too long` / `Could not reset index file` during install | Overcooked-AI's demo assets exceed Windows' 260-character path limit | `git config --global core.longpaths true`, then retry. If it persists: `$env:UV_CACHE_DIR = "C:\uvc"` and retry |
+| `code` is not recognized | VS Code's command-line launcher is not on PATH | In VS Code: **Ctrl+Shift+P → Shell Command: Install 'code' command in PATH**, or use File → Open Folder |
+| `ModuleNotFoundError: No module named 'scipy'` | Overcooked-AI was installed from PyPI (`pip install overcooked-ai`, old 1.1.0) | Uninstall it and use `uv pip install -r requirements.txt` instead |
+| `requires a different Python` | Environment is not Python 3.10 | Recreate it: `uv venv --python 3.10 .venv` |
+
+To get the latest README and code later: `git pull` from the project folder.
 
 ### API key
 
@@ -86,8 +109,17 @@ Then put your own `OPENAI_API_KEY` in `.env`.
 python scripts/smoke_test.py       # Windows: python scripts\smoke_test.py
 ```
 
-You should see both kitchens printed, a random-agent score (usually 0), and
-`Smoke test passed.`
+Expected output, and what it means:
+
+- **Both kitchen maps.** `X` counter, `O` onion pile, `P` pot, `D` dish stack, `S` serving
+  window; `↑0` / `↑1` are the two chefs and the direction they face.
+- **`Random-agent team score: 0`.** Expected: random moves almost never complete a soup.
+- **`Simulated step OK ... (original state untouched)`.** The simulator can predict a next
+  state without changing the current one, which is what our search agents rely on.
+- **`Computing MotionPlanner to be saved in ...`.** A one-time cache built per layout; normal.
+- Last line: **`Smoke test passed.`**
+
+Verified on Linux and on Windows (PowerShell, VS Code).
 
 ### Optional: official verification
 
@@ -98,7 +130,7 @@ source checkout. Those tests need fixture files that only exist in the clone:
 git clone https://github.com/HumanCompatibleAI/overcooked_ai.git
 cd overcooked_ai
 uv venv --python 3.10 && uv sync
-source .venv/bin/activate
+source .venv/bin/activate              # Windows: .venv\Scripts\activate
 python testing/overcooked_test.py      # expected: Ran 53 tests ... OK
 ```
 
