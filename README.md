@@ -147,6 +147,65 @@ experiments/            scripts that run pairings and layouts
 results/                experiment outputs (ignored by git)
 ```
 
+## How our code interacts with Overcooked-AI
+
+We **never modify Overcooked-AI**. It is installed as a library inside `.venv`
+(`.venv/.../site-packages/overcooked_ai_py/`), and our code **imports** it, the same way an
+application uses an SDK without changing the system behind it.
+
+| Part | Location | Changed by |
+|---|---|---|
+| The game: rules, layouts, simulator | `overcooked_ai_py` (installed in `.venv`) | Nobody, read-only |
+| Search agents | `src/agents/` | Us |
+| LLM partner | `src/llm/` | Us |
+| Experiment runs and results | `experiments/`, `results/` | Us |
+
+### The plug-in point: the `Agent` interface
+
+Overcooked-AI defines a base class `Agent` (`overcooked_ai_py.agents.agent`). Every player,
+whether ours or built in (like `RandomAgent`), implements one method:
+
+```
+action(state)  ->  (action, info_dict)
+```
+
+It receives the current `OvercookedState` and returns one of the six actions plus an optional
+dictionary that is saved in the trajectory for later analysis. Both our search agents and the
+LLM partner are classes that inherit from `Agent` and implement `action(state)`.
+
+### What happens each time step
+
+```
+OvercookedEnv (the game)
+   │  current state
+   ├──────────────────────────────┐
+   ▼                              ▼
+Search agent: action(state)     LLM partner: action(state)
+   │  builds a search tree:        │  state → text prompt → GPT → action
+   │  expand node =                │
+   │   mdp.get_state_transition(   │
+   │     state, joint_action)      │
+   │  evaluate with heuristic      │
+   │  return best first move       │
+   ▼                              ▼
+         joint action (a0, a1)
+                  │
+                  ▼
+   OvercookedEnv applies it → new state → repeat until the horizon
+```
+
+- **Real play** happens only in `OvercookedEnv`; it calls each agent's `action(state)` and
+  applies the joint action.
+- **Imagined play** happens inside the search agent: `mdp.get_state_transition(state,
+  joint_action)` returns the next state *without changing* the real one (the property checked
+  by `scripts/smoke_test.py`). The search agent can explore as many future states as its
+  budget allows.
+- The simulator needs a **joint** action (one move per player). Inside the search tree, the
+  partner's move must therefore be **predicted** by a partner model; this is a design decision
+  of the project.
+- `AgentPair(agent_0, agent_1)` assembles a team. In `scripts/smoke_test.py` both slots hold
+  `RandomAgent`; experiments will place a search agent and/or the LLM partner there.
+
 ## Overcooked-AI pieces we will use
 
 | What | Where |
@@ -157,6 +216,8 @@ results/                experiment outputs (ignored by git)
 | The 6 actions | `Action.ALL_ACTIONS`: N, S, E, W, STAY, INTERACT |
 | Run a full episode | `OvercookedEnv.from_mdp(mdp, horizon=400)` + `AgentPair(...)` |
 | Text view of a state | `mdp.state_string(state)` |
+| Base class for our agents | `overcooked_ai_py.agents.agent.Agent` (implement `action(state)`) |
+| Build a two-player team | `AgentPair(agent_0, agent_1)` |
 
 ## References
 
