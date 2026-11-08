@@ -17,13 +17,50 @@ official README recommends.
 
 ### Option A: uv (recommended)
 
+Install uv first if `uv --version` fails: see
+[uv installation](https://docs.astral.sh/uv/getting-started/installation/).
+Run `git clone` from the folder that should *contain* the project; it creates
+`overcooked-search-llm/` for you.
+
+**macOS / Linux**
+
 ```bash
-git clone <this-repo-url>
+git clone https://github.com/rparraguezs/overcooked-search-llm.git
 cd overcooked-search-llm
+uv python install 3.10
 uv venv --python 3.10 .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
+
+**Windows (PowerShell, also the default VS Code terminal)**
+
+```powershell
+# Once per machine: install uv (then open a new terminal)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# Once per machine: Overcooked-AI has file names longer than Windows' 260-char limit
+git config --global core.longpaths true
+
+git clone https://github.com/rparraguezs/overcooked-search-llm.git
+cd overcooked-search-llm
+uv python install 3.10
+uv venv --python 3.10 .venv
+.venv\Scripts\activate
+uv pip install -r requirements.txt
+```
+
+Windows troubleshooting:
+
+| Error | Fix |
+|---|---|
+| `uv` is not recognized | Install uv (command above), then open a **new** terminal |
+| `source` is not recognized | That is the macOS/Linux command; use `.venv\Scripts\activate` |
+| "running scripts is disabled on this system" | Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once (company laptop: `Set-ExecutionPolicy -Scope Process Bypass` for the current terminal only) |
+| `Filename too long` during install | Run `git config --global core.longpaths true`; if it persists, `$env:UV_CACHE_DIR = "C:\uvc"` and retry |
+
+In VS Code, open the folder (`code .`), then **Ctrl+Shift+P → Python: Select Interpreter →
+`.venv\Scripts\python.exe`**. New terminals will activate `.venv` automatically.
 
 ### Option B: conda
 
@@ -36,15 +73,17 @@ pip install -r requirements.txt
 ### API key
 
 ```bash
-cp .env.example .env               # then put your own OPENAI_API_KEY in .env
+cp .env.example .env               # Windows PowerShell: copy .env.example .env
 ```
+
+Then put your own `OPENAI_API_KEY` in `.env`.
 
 `.env` is in `.gitignore`. Each of us uses our own key; never commit it.
 
 ### Check that everything works
 
 ```bash
-python scripts/smoke_test.py
+python scripts/smoke_test.py       # Windows: python scripts\smoke_test.py
 ```
 
 You should see both kitchens printed, a random-agent score (usually 0), and
