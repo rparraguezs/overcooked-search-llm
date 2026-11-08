@@ -6,3 +6,6 @@ overcooked-ai @ git+https://github.com/HumanCompatibleAI/overcooked_ai.git@73995
 # LLM partner (GPT-4 family via OpenAI API)
 openai
 python-dotenv
+
+# Saving rendered episodes as GIFs (scripts/watch_episode.py)
+pillow

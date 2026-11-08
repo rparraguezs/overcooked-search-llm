@@ -123,6 +123,24 @@ Expected output, and what it means:
 
 Verified on Linux and on Windows (PowerShell, VS Code).
 
+### Watch an episode (graphics)
+
+Overcooked-AI's own renderer (`StateVisualizer`) draws each game state; this script plays one
+episode and saves it as an animated GIF in `results/`:
+
+```bash
+python scripts/watch_episode.py                                  # Forced Coordination, 200 steps
+python scripts/watch_episode.py --layout cramped_room --horizon 100
+python scripts/watch_episode.py --fps 4 --out results/slow.gif   # slower playback
+```
+
+Open the GIF in any browser or image viewer (in VS Code, click it in the Explorer). The top
+bar shows the current orders, the team score and the time step.
+
+Both players are currently `RandomAgent`s, so expect a score of 0 and chefs wandering
+around. To watch our own agents, edit `build_team()` in `scripts/watch_episode.py`. GIFs land
+in `results/`, which git ignores.
+
 ### Optional: official verification
 
 The official README verifies an installation by running the library's unit tests from a
@@ -143,6 +161,7 @@ For a guided tour of the API, see the official
 
 ```
 scripts/smoke_test.py   environment check (run this first)
+scripts/watch_episode.py  play one episode and save it as a GIF
 src/agents/             search agents (BFS, depth-limited, A*, greedy best-first)
 src/llm/                LLM partner: state-to-text, prompts, OpenAI calls
 experiments/            scripts that run pairings and layouts
@@ -220,6 +239,7 @@ Search agent: action(state)     LLM partner: action(state)
 | Text view of a state | `mdp.state_string(state)` |
 | Base class for our agents | `overcooked_ai_py.agents.agent.Agent` (implement `action(state)`) |
 | Build a two-player team | `AgentPair(agent_0, agent_1)` |
+| Draw a state as an image | `StateVisualizer().render_state(state, grid=mdp.terrain_mtx)` |
 
 ## References
 
