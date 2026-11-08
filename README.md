@@ -33,6 +33,9 @@ official README recommends.
 
 ### Option A: uv (recommended)
 
+Project repository: **https://github.com/rparraguezs/overcooked-search-llm** (private; ask
+Roberto for a collaborator invite).
+
 Install uv first if `uv --version` fails: see
 [uv installation](https://docs.astral.sh/uv/getting-started/installation/).
 Run `git clone` from the folder that should *contain* the project; it creates
