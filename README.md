@@ -7,6 +7,22 @@ A search-based agent and a GPT-4-family LLM play Overcooked-AI as teammates. We 
 uninformed and informed search strategies as the LLM's partner on two layouts:
 **Forced Coordination** (high coordination) and **Cramped Room** (low-coordination control).
 
+## What's included
+
+This repository is the **level-0 foundation**: a verified environment and tools to see the
+game. The project's own logic (search agents, LLM partner, experiments) is still to be built.
+
+| Item | What it gives you | Status |
+|---|---|---|
+| Setup instructions (below) | Python 3.10 + Overcooked-AI 2.0.0 + OpenAI client, with fixes for every issue we hit | ✅ Verified on Linux and Windows |
+| `requirements.txt` | Pinned Overcooked-AI commit plus our dependencies | ✅ |
+| `scripts/smoke_test.py` | Checks the install, both layouts and the simulator used by search | ✅ |
+| `scripts/watch_episode.py` | Plays one episode and saves it as a GIF (graphics) | ✅ Uses random agents for now |
+| `src/agents/`, `src/llm/` | Python packages where our code goes | 📁 Empty, ready for code |
+| `experiments/`, `results/` | Experiment scripts and their outputs (outputs are git-ignored) | 📁 Empty |
+| `.env.example` | Template for each person's OpenAI key | ✅ |
+| Search agents, partner model, LLM partner, experiment runner, metrics | The project itself | 🔨 To build |
+
 ## Setup (level 0)
 
 Overcooked-AI requires **Python 3.10** (`requires-python = ">=3.10,<3.11"` in its
@@ -226,6 +242,64 @@ Search agent: action(state)     LLM partner: action(state)
   of the project.
 - `AgentPair(agent_0, agent_1)` assembles a team. In `scripts/smoke_test.py` both slots hold
   `RandomAgent`; experiments will place a search agent and/or the LLM partner there.
+
+## Developing with this setup
+
+### Daily routine
+
+```bash
+git pull                              # get your teammate's latest work
+.venv\Scripts\activate                # Windows (macOS/Linux: source .venv/bin/activate)
+uv pip install -r requirements.txt    # only if requirements.txt changed in the pull
+python scripts/smoke_test.py          # quick sanity check, optional
+```
+
+### Adding an agent
+
+1. Create a file in `src/agents/` (search agents) or `src/llm/` (LLM partner), for example
+   `src/agents/my_agent.py`.
+2. Define a class that inherits from `overcooked_ai_py.agents.agent.Agent` and implements
+   `action(self, state)`, returning `(action, info_dict)`.
+3. Import it elsewhere as `from src.agents.my_agent import MyAgent`.
+
+What Overcooked-AI gives every agent automatically (verified in the library source):
+
+| Attribute / hook | Set by | Meaning |
+|---|---|---|
+| `self.agent_index` | `AgentPair` | `0` or `1`: which player you are. Your move goes in this position of a joint action |
+| `self.mdp` | `OvercookedEnv`, before each episode | The layout and rules; use `self.mdp.get_state_transition(...)` to simulate |
+| `reset()` | Called between episodes | Override it to clear per-episode memory (call `super().reset()` too) |
+
+Rules of the interface:
+
+- `action(state)` must return one of the six values in `Action.ALL_ACTIONS`.
+- Never modify the `state` you receive; simulate on the states returned by
+  `get_state_transition` instead.
+- Use `info_dict` to record anything useful for analysis (for example nodes expanded or
+  decision time). It is stored in the episode record under `ep_infos`.
+
+### Trying an agent
+
+Edit `build_team()` in `scripts/watch_episode.py`, put your agent in one of the two slots,
+then run `python scripts/watch_episode.py` and open the GIF in `results/`. Keep
+`scripts/smoke_test.py` passing.
+
+Any new script in `scripts/` or `experiments/` that imports from `src/` needs the same
+three lines at the top that `watch_episode.py` has:
+
+```python
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+```
+
+### Working together on GitHub
+
+- `git pull` before you start and `git push` when a piece works; keep commits small.
+- If you change `requirements.txt`, tell your teammate so they rerun the install.
+- `results/` and `.env` are git-ignored. Share a result you want to keep by saving a
+  summary elsewhere (for example `experiments/`), never by committing your `.env`.
+- To avoid conflicts, agree on who edits which file; separate files per agent help.
 
 ## Overcooked-AI pieces we will use
 

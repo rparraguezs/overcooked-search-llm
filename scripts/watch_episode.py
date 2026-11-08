@@ -15,7 +15,13 @@ build_team() with any class that inherits from overcooked_ai_py.agents.agent.Age
 
 import argparse
 import os
+import sys
 from pathlib import Path
+
+# Make the project root importable, so `from src.agents... import ...` works when this
+# script is run as `python scripts/watch_episode.py` from the project folder.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
 
 # Render off-screen: no window is opened, so this also works over SSH or in CI.
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
