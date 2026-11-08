@@ -1,0 +1,8 @@
+# Python 3.10 required: the official pyproject.toml declares requires-python = ">=3.10,<3.11"
+# Pinned to the latest commit of the official repo (overcooked-ai 2.0.0, 2025-03-22).
+# The PyPI wheel is still 1.1.0 and fails to import (missing scipy, pulls numpy 2), so we install from source.
+overcooked-ai @ git+https://github.com/HumanCompatibleAI/overcooked_ai.git@739950a079cdaed5a44fcc662efc40244c205d06
+
+# LLM partner (GPT-4 family via OpenAI API)
+openai
+python-dotenv
