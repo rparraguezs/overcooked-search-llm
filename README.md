@@ -246,6 +246,76 @@ Search agent: action(state)     LLM partner: action(state)
 - `AgentPair(agent_0, agent_1)` assembles a team. In `scripts/smoke_test.py` both slots hold
   `RandomAgent`; experiments will place a search agent and/or the LLM partner there.
 
+## State Representation
+
+Overcooked-AI splits the game into a **static map** and a **dynamic state**. Everything below
+was checked against the library source and a live game.
+
+### Static part: the map (in `mdp`, not in the state)
+
+`mdp.terrain_mtx` holds the kitchen layout, which never changes during a game, so it is not
+copied into every state. Cramped Room:
+
+```
+mdp.terrain_mtx = [['X','X','P','X','X'],      X counter   O onion pile   P pot
+                   ['O',' ',' ',' ','O'],      D dish pile S serving window
+                   ['X',' ',' ',' ','X'],      ' ' floor (walkable)
+                   ['X','D','X','S','X']]
+```
+
+**Coordinates** are `(x, y)` = (column, row), with `(0, 0)` at the top-left and `y` growing
+downward. So the pot above is at `(2, 0)`, and moving **north** is `(0, -1)`.
+
+### Dynamic part: `OvercookedState`
+
+| Field | Contents | Example |
+|---|---|---|
+| `players` | Tuple with one `PlayerState` per chef: `position`, `orientation`, `held_object` | `position=(1, 2)`, `orientation=(0, -1)` (facing north), `held_object=None` |
+| `objects` | Dict `position → object` for everything lying in the world: items on counters and soups in pots | `{}` at the start |
+| `timestep` | Number of steps played so far | `0` at the start |
+| `all_orders` / `bonus_orders` | Requested recipes | `[{'ingredients': ('onion', 'onion', 'onion')}]` |
+
+Objects are `ObjectState` (onion, dish, ...) or, in pots, `SoupState`. A soup exposes
+`ingredients`, `is_cooking` and `is_ready`. Its `recipe` and `cook_time` raise an error until
+the soup has started cooking, so check `is_cooking` first.
+
+### Example: six steps in Cramped Room
+
+Chef 0 moves north, turns west, picks up an onion, moves east, turns north and puts the onion
+in the pot. The resulting state:
+
+```
+players[0].held_object  →  None             (the onion is now in the pot)
+objects                 →  {(2, 0): SoupState(ingredients=['onion'], is_cooking=False)}
+timestep                →  6
+
+mdp.state_string(state):
+X       X       P{ø     X       X           P{ø = pot containing one onion
+O               ↑0      ↑1      O           ↑0 / ↑1 = chef 0 / chef 1, facing north
+X                               X
+X       D       X       S       X
+```
+
+### Equality and hashing (matters for search)
+
+- States are **hashable**, so they can go in a Python `set` or `dict` (for example a visited
+  set or a cost table).
+- `state1 == state2` **includes `timestep`**: two states with the same positions, objects and
+  orders but a different step number are *not* equal. The hash ignores the timestep, but
+  equality does not.
+- `state1.time_independent_equal(state2)` compares everything **except** the timestep.
+- Whether the search treats "same situation, different timestep" as one node or two is a
+  **project design decision**.
+
+### Useful methods
+
+| Method | Purpose |
+|---|---|
+| `mdp.get_state_transition(state, joint_action)` | Next state for a joint action (input state untouched) |
+| `state.deepcopy()` | Independent copy of a state |
+| `mdp.state_string(state)` | Text drawing of the state (as above) |
+| `state.to_dict()` / `OvercookedState.from_dict(d)` | Convert to and from plain dictionaries (for logging or saving) |
+
 ## Developing with this setup
 
 ### Daily routine
