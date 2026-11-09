@@ -246,6 +246,48 @@ Search agent: action(state)     LLM partner: action(state)
 - `AgentPair(agent_0, agent_1)` assembles a team. In `scripts/smoke_test.py` both slots hold
   `RandomAgent`; experiments will place a search agent and/or the LLM partner there.
 
+## Game Rules
+
+The rules as Overcooked-AI 2.0.0 implements them for our two layouts (default settings).
+Checked in the library source (`overcooked_mdp.py`) and by simulating one full soup.
+
+**Goal:** deliver onion soups. Each correct soup adds **+20** to the shared team score.
+
+### Making one soup
+
+1. Pick up an onion from an onion pile (`O`) with INTERACT.
+2. Put it in a pot (`P`) with INTERACT. A pot holds up to 3 ingredients.
+3. With **3 onions** in the pot, **start cooking** with INTERACT while holding nothing. The
+   pot does **not** start by itself.
+4. Cooking takes **20 steps**. The chefs can do other things meanwhile.
+5. Take a dish from the dish pile (`D`), then INTERACT on the pot to collect the soup.
+6. Deliver it at the serving window (`S`) with INTERACT: **+20**.
+
+One chef working alone in Cramped Room delivers the first soup at step 43.
+
+### Movement and interaction
+
+- Six actions: north, south, east, west, stay, interact.
+- INTERACT acts on the tile the chef is **facing**. Moving into a counter or wall does not
+  move the chef, it only turns it; this is how a chef faces a pot or dispenser.
+- A chef carries **at most one item**. INTERACT on an empty counter (`X`) puts the item down,
+  and INTERACT on a counter with an item picks it up. This is how handoffs work in Forced
+  Coordination.
+- **Collisions:** if both chefs try to enter the same tile, or to swap places, **both stay
+  where they were**.
+- Everything is **deterministic**: no randomness.
+
+### Scoring
+
+- **Sparse reward (the team score):** +20 per delivered soup that matches an order. In our
+  layouts the only order is onion × 3. A soup with 1 or 2 onions can be cooked but earns 0.
+- **Shaped rewards (not part of the score):** the library also reports small rewards for
+  useful sub-steps: +3 for putting an ingredient in a pot, +3 for picking up a dish when it is
+  useful, +5 for picking up a soup. `get_state_transition` returns both:
+  `info["sparse_reward_by_agent"]` and `info["shaped_reward_by_agent"]`.
+- The game ends after a fixed number of steps, the **horizon**, which we set
+  (`OvercookedEnv.from_mdp(mdp, horizon=...)`; our scripts use 200 to 400).
+
 ## State Representation
 
 Overcooked-AI splits the game into a **static map** and a **dynamic state**. Everything below
