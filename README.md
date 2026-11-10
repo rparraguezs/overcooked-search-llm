@@ -288,6 +288,41 @@ One chef working alone in Cramped Room delivers the first soup at step 43.
 - The game ends after a fixed number of steps, the **horizon**, which we set
   (`OvercookedEnv.from_mdp(mdp, horizon=...)`; our scripts use 200 to 400).
 
+## Design Decisions
+
+Decisions agreed for the project, with the reason for each.
+
+### Game type: cooperative, with a single shared utility
+
+- Overcooked-AI is a **cooperative (common-payoff) game**: both chefs receive the same reward,
+  +20 per delivered soup, so whatever helps one helps the other.
+- Both players maximize **one shared utility: the team score**. No player has a utility of its
+  own.
+- Why: this follows the professor's guidance to stay with the standard single-utility setting
+  instead of a general-sum game where players have different utilities. With one shared
+  utility, the team can be treated as a single decision-maker and the standard search
+  methods from the course apply directly.
+- Terminology: in the report and slides we call it a *cooperative (common-payoff) game* with a
+  *single shared utility*.
+
+### Consequences for the objectives
+
+- **Dropped:** the K-weighted individual utility terms from sub-objective 1. Giving each
+  player its own term would create different utilities per player, the setting we decided to
+  avoid.
+- **Kept as a measurement only:** each player's contribution (subtask share: the steps each
+  player completed in delivered soups). It is reported after the game and never changes what
+  either player is trying to maximize.
+- **The search agent** optimizes the shared team score over joint actions
+  `(own action, partner action)`.
+
+### Still open
+
+- How the search agent predicts the partner's move inside its search tree (the partner
+  model).
+- Whether the search treats states that differ only in `timestep` as the same node (see
+  [State Representation](#state-representation)).
+
 ## State Representation
 
 Overcooked-AI splits the game into a **static map** and a **dynamic state**. Everything below
