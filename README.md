@@ -316,6 +316,36 @@ Decisions agreed for the project, with the reason for each.
 - **The search agent** optimizes the shared team score over joint actions
   `(own action, partner action)`.
 
+### Environment classification (AIMA ch. 2)
+
+Overcooked-AI as our project runs it, from the search agent's point of view:
+
+| Property | Overcooked (our project) | Why |
+|---|---|---|
+| Observability | **Fully observable** | The agent sees the whole state: both chefs, held items, pots, counters |
+| Agents | **Multiagent, cooperative** | Two chefs maximizing one shared utility |
+| Determinism | **Deterministic** | The same state and joint action always give the same next state (no randomness). AIMA ignores uncertainty that comes only from other agents' choices, as in chess |
+| Episodic / sequential | **Sequential** | Each action changes the state that later decisions depend on |
+| Static / dynamic | **Static** | The game waits until both players have chosen; deliberation time does not change the state |
+| Discrete / continuous | **Discrete** | Grid cells, 6 actions, whole time steps |
+| Known / unknown | **Known** | The agent has the rules (transition model) through `mdp.get_state_transition` |
+
+Notes:
+
+- Not knowing the partner's **next move** is not partial observability: the state is fully
+  visible. It comes from the environment being **multiagent**. Only the partner's
+  intentions (its plan or sub-goal) are hidden.
+- Both chefs move **simultaneously** (a joint action `(a0, a1)` per step), unlike chess where
+  players alternate. The search tree therefore cannot simply alternate "my move, partner's
+  move" as minimax does.
+- Treating the partner's move as random (for example with expectimax) would be a choice of
+  **partner model**, not a property of the environment.
+- Most properties fall on the "easy" side, which is why classic search (BFS, A*) fits the
+  project. The one hard part is predicting the partner.
+- Contrast with real-time games such as Cadillacs and Dinosaurs (about 60 frames per
+  second): those are **dynamic**, since the world keeps moving while a slow LLM deliberates.
+  This is why the project uses Overcooked-AI.
+
 ### Still open
 
 - How the search agent predicts the partner's move inside its search tree (the partner
