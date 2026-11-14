@@ -19,7 +19,7 @@ game. The project's own logic (search agents, LLM partner, experiments) is still
 | `scripts/smoke_test.py` | Checks the install, both layouts and the simulator used by search | ✅ |
 | `scripts/watch_episode.py` | Plays one episode and saves it as a GIF (graphics) | ✅ Uses random agents for now |
 | `src/agents/search.py` | Search algorithms (BFS, DLS, IDS, A*, greedy), partner models, jobs, `choose_subtask` (Feride) | ✅ |
-| `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal test (Roberto) | ✅ |
+| `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal check (IS-GOAL) (Roberto) | ✅ |
 | `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4), using held item and pot status, with ambiguity handling (Roberto) | ✅ On branch `sandbox/solo-chef` |
 | `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`; LLM teams pending |
 | `src/llm/` | LLM partner agent (Feride) | 🔨 In progress |
@@ -531,8 +531,8 @@ python scripts/play_agents.py --partner stay                      # baseline (pr
 
 Changes on top of the initial design, in the order they were made (all 2026-11-14):
 
-1. **Stricter goal test for `put_onion_in_pot`** (local override in `SearchAgent._own_goal`,
-   to be discussed with the owner of `search.py`). The original **goal test** (AIMA §3.1),
+1. **Stricter goal check (IS-GOAL) for `put_onion_in_pot`** (local override in `SearchAgent._own_goal`,
+   to be discussed with the owner of `search.py`). The original goal check, the job's **IS-GOAL** method that defines its **goal states** (AIMA §3.1),
    "hands empty and the pot total increased", checks a **team** outcome: in a chef's
    imagination the *partner's* onion could satisfy it while the chef just dropped its own
    onion on a counter. This free-riding caused a "politeness" livelock. The new test also
@@ -556,7 +556,7 @@ Forced Coordination: **0** in every configuration (dish rule, see below).
 
 **Findings**
 
-- **The deadlock is solved.** Plan recognition plus the stricter goal test removed it
+- **The deadlock is solved.** Plan recognition plus the stricter goal check removed it
   (change 1): the partner is no longer imagined frozen, and each chef only counts its own
   contribution.
 - **Option A made the search about 15× cheaper** (181,787 → 12,008 nodes; failed searches
@@ -575,7 +575,7 @@ Forced Coordination: **0** in every configuration (dish rule, see below).
 ### Next
 
 - Fix the dish rule for Forced Coordination (in `search.py`; agree with its owner).
-- Discuss with the owner of `search.py` whether the stricter `put_onion_in_pot` goal test
+- Discuss with the owner of `search.py` whether the stricter `put_onion_in_pot` goal check
   moves into `search.py`.
 - Compare the other search algorithms (BFS, DLS, IDS, Greedy) with this design (Step 4).
 - Measure whether the full 36 joint actions per step are ever needed.
@@ -725,6 +725,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 ## References
 
 - Carroll et al. (2019). *On the Utility of Learning about Humans for Human-AI Coordination.* NeurIPS 2019. Layouts: §4.1, Fig. 3. [arXiv:1910.05789](https://arxiv.org/abs/1910.05789)
-- Russell, S. & Norvig, P. (2020). *Artificial Intelligence: A Modern Approach*, 4th ed. Pearson. Ch. 2 (environments), Ch. 3 (search: §3.1 problem formulation and goal test, §3.3.3 redundant paths, §3.6 heuristics), Ch. 4 (§4.3 nondeterministic actions, RESULTS), Ch. 18 (multiagent decision making, §18.1).
+- Russell, S. & Norvig, P. (2020). *Artificial Intelligence: A Modern Approach*, 4th ed. Pearson. Ch. 2 (environments), Ch. 3 (search: §3.1 problem formulation, goal states and IS-GOAL, §3.3.3 redundant paths, §3.6 heuristics), Ch. 4 (§4.3 nondeterministic actions, RESULTS), Ch. 18 (multiagent decision making, §18.1).
 - Agashe et al. (2023). *LLM-Coordination: Evaluating and Analyzing Multi-agent Coordination Abilities in Large Language Models.* [arXiv:2310.03903](https://arxiv.org/abs/2310.03903) · [code](https://github.com/eric-ai-lab/llm_coordination)
 - Overcooked-AI: [github.com/HumanCompatibleAI/overcooked_ai](https://github.com/HumanCompatibleAI/overcooked_ai)
