@@ -19,8 +19,8 @@ game. The project's own logic (search agents, LLM partner, experiments) is still
 | `scripts/smoke_test.py` | Checks the install, both layouts and the simulator used by search | ✅ |
 | `scripts/watch_episode.py` | Plays one episode and saves it as a GIF (graphics) | ✅ Uses random agents for now |
 | `src/agents/search.py` | Search algorithms (BFS, DLS, IDS, A*, greedy), partner models, jobs, `choose_subtask` (Feride) | ✅ |
-| `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal test (Roberto) | ✅ |
-| `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4) (Roberto) | ✅ On branch `sandbox/solo-chef` |
+| `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal check (IS-GOAL) (Roberto) | ✅ |
+| `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4), using held item and pot status, with ambiguity handling (Roberto) | ✅ On branch `sandbox/solo-chef` |
 | `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`; LLM teams pending |
 | `src/llm/` | LLM partner agent (Feride) | 🔨 In progress |
 | `experiments/`, `results/` | Experiment scripts and their outputs (outputs are git-ignored) | 📁 Empty |
@@ -174,7 +174,7 @@ here when the LLM agent is ready.
 python scripts/play_agents.py                                          # Cramped Room, A* + A*, 200 steps
 python scripts/play_agents.py --layout forced_coordination --algo1 bfs  # mixed team
 python scripts/play_agents.py --partner continue --horizon 300 --gif results/game.gif
-python scripts/play_agents.py --partner recognize                       # best so far: 5 soups
+python scripts/play_agents.py --partner recognize                       # best so far: 6 soups
 python scripts/play_agents.py --partner recognize --convention
 ```
 
@@ -215,11 +215,9 @@ GIF saved: results/game.gif
 | Command | Score | What happens |
 |---|---|---|
 | `--partner stay` | 20 | One soup at step 36, then **deadlock** from step 40: both chefs try to enter the single tile in front of the pot every step, collide and repeat |
-| `--partner recognize` | **100** | 5 soups (steps 36, 72, 105, 141, 174), no stuck period; more search (181,787 nodes vs 51,725), so a run takes longer |
-| `--partner recognize --convention` | 80 | 4 soups, then stuck from step 143 (inconsistent predictions) |
+| `--partner recognize` | **120** | 6 soups, no stuck period, 12,008 nodes in total |
+| `--partner recognize --convention` | **120** | 6 soups, no stuck period, 11,828 nodes in total |
 
-- Some steps show a search using the whole 5,000-node budget and then staying still (a failed
-  search).
 - Forced Coordination: **0 points** in every configuration. Handoffs work, but the job rules
   never send the chef at the pots to pick up a dish left on the counter.
 
@@ -428,7 +426,7 @@ Notes:
 
 How two search agents avoid getting in each other's way. Terms and section numbers follow
 **AIMA 4th edition** (Russell & Norvig), Chapter 18 "Multiagent Decision Making" unless noted.
-Status: implemented on branch `sandbox/solo-chef`; work in progress (results below are from 2026-11-14).
+Status: implemented on branch `sandbox/solo-chef` (results below are from 2026-11-14). The Cramped Room deadlock is solved; Forced Coordination is still open.
 
 ### The problem in AIMA's terms
 
@@ -468,19 +466,37 @@ communication channel, so we combine the other two:
 | **Convention** | "Any constraint on the selection of joint plans" (§18.1.4, p. 605) | **Lowest index wins ties**, applied inside each search (`SearchAgent(use_convention=True)`) |
 
 **Plan recognition, step by step** (`PlanRecognitionPartner`, same interface as the partner
-models in `search.py`: `reset`, `observe`, `predict`):
+models in `search.py`: `reset`, `observe`, `predict`, plus `possible_moves`):
 
-1. **Candidate targets from the held item:** nothing → onion piles, dish pile, pots;
-   onion or dish → pots; soup → serving window.
+1. **Candidate targets from observable facts** (option A): the partner's held item **and the
+   pot status**, so goals that are impossible right now are not candidates:
+
+   | Partner holds | Candidate targets |
+   |---|---|
+   | nothing | a pot only if it is **full and not cooking** (to start it); the dish pile only if a soup is cooking or ready; the onion piles only if a pot needs onions |
+   | onion | pots that need onions |
+   | dish | pots with a soup cooking or ready |
+   | soup | serving window |
+
 2. **Recognized target:** in each real step, `observe` compares the partner's Manhattan
-   distance to every candidate in the previous and the current step. The target it got
-   closer to is the one it is heading to; if it did not move, the nearest candidate.
+   distance (the heuristic of AIMA §3.6) to every candidate in the previous and the current
+   step. The target it got closer to is the one it is heading to. If it did not move, the
+   previous belief is kept while it still fits; otherwise, the nearest candidate.
 3. **Prediction:** `predict` returns one step toward the recognized target; when adjacent,
    it turns to face the target, then INTERACT. In the imagined future, if the partner's held
    item changes, the nearest new candidate is used.
+4. **Ambiguity** (option B): AIMA states that plan recognition "works when a single action
+   (or short sequence of actions) by one agent is enough for the other to determine a joint
+   plan **unambiguously**" (§18.1.4, p. 605). When that condition fails, because the partner
+   did not move (no information) or several candidates are equally close (a tie), the
+   recognition is marked **ambiguous** and `possible_moves` returns the first step toward
+   **every** plausible target. This is a **set of possible outcomes**, the same idea as AIMA's
+   RESULTS function for nondeterministic actions, which "returns a set of possible outcome
+   states" (§4.3, p. 123). We only use it for the first step; we do not build a full
+   conditional plan (AND–OR search, §4.3).
 
-This uses only what is **observable** (positions and held items), so it also works when the
-partner is the LLM agent, whose decision procedure we do not know.
+This uses only what is **observable** (positions, held items, pot status), so it also works
+when the partner is the LLM agent, whose decision procedure we do not know.
 
 **The convention: lowest index wins ties.** A *conflict* is a joint action in which both
 chefs would end on the same tile, or swap tiles. Inside each chef's search:
@@ -488,7 +504,11 @@ chefs would end on the same tile, or swap tiles. Inside each chef's search:
 | Chef | Rule applied in its `successors` |
 |---|---|
 | Chef 0 (lowest index) | If its move conflicts with the partner's predicted move, it assumes the partner **yields** (STAY) |
-| Chef 1 | Moves that conflict with the partner's predicted move are **not generated** (not allowed) |
+| Chef 1 | Moves that conflict with the partner's predicted move are **not generated** (not allowed). At the first step, if the recognition is **ambiguous**, moves that conflict with **any** of the partner's `possible_moves` are not generated either (option B) |
+
+A conflict requires **both** chefs to move (into the same empty tile, or swapping). A chef
+that stays on its tile keeps it: if the other walks into it, Overcooked just blocks the
+walker, which is not a tie.
 
 Applying the same rule in both searches is what makes it a convention: both chefs imagine the
 same outcome of a conflict, so they select compatible joint plans, as with AIMA's "stay on the
@@ -507,60 +527,58 @@ python scripts/play_agents.py --partner recognize --convention    # plan recogni
 python scripts/play_agents.py --partner stay                      # baseline (previous behavior)
 ```
 
-### Results so far (A* + A*, Cramped Room, 200 steps)
+### Results so far (A* + A*, 200 steps)
 
-Two changes were made on top of the design above, in order:
+Changes on top of the initial design, in the order they were made (all 2026-11-14):
 
-1. **Stricter goal test for `put_onion_in_pot`** (local override in `SearchAgent._own_goal`,
-   to be discussed with the owner of `search.py`). The original goal test, "hands empty and
-   the pot total increased", checks a **team** outcome: in a chef's imagination the
-   *partner's* onion could satisfy it while the chef just dropped its own onion on a
-   counter. This free-riding caused a "politeness" livelock (each chef waited for the other).
-   The new test also requires that no new onion appeared on a counter, so only **our own**
-   onion counts. In AIMA's problem formulation (§3.1) this is a fix to the **goal test**.
-2. **Conflict definition corrected:** the convention applies only when **both** chefs move
-   (into the same empty tile, or swapping). A chef that stays on its tile keeps it; treating
-   "the partner walks into my tile" as a tie forbade the occupant from turning or interacting
-   and made both searches fail.
+1. **Stricter goal check (IS-GOAL) for `put_onion_in_pot`** (local override in `SearchAgent._own_goal`,
+   to be discussed with the owner of `search.py`). The original goal check, the job's **IS-GOAL** method that defines its **goal states** (AIMA §3.1),
+   "hands empty and the pot total increased", checks a **team** outcome: in a chef's
+   imagination the *partner's* onion could satisfy it while the chef just dropped its own
+   onion on a counter. This free-riding caused a "politeness" livelock. The new test also
+   requires that no new onion appeared on a counter, so only **our own** onion counts.
+2. **Conflict definition corrected:** the convention applies only when **both** chefs move.
+3. **Option A:** candidate targets use pot status.
+4. **Option B:** chef 1 yields to any plausible move of chef 0 when recognition is ambiguous.
 
-| Partner model | Convention | Score | Soups delivered at step | Total nodes | 5,000-node failures | Longest stuck streak |
-|---|---|---|---|---|---|---|
-| stay (baseline) | no | 20 | 36 | 51,725 | 8 | 160 steps (deadlock from step 40) |
-| stay | yes | 20 | 36 | 51,725 | 8 | deadlock |
-| **recognize** | no | **100** | 36, 72, 105, 141, 174 | 181,787 | 36 | 13 steps (soup cooking: normal) |
-| recognize | yes | 80 | 36, 72, 105, 141 | 127,450 | 25 | 57 steps (from step 143 to the end) |
+Cramped Room:
 
-Forced Coordination still scores 0 in every configuration (see the dish rule below).
+| Partner model | Convention | After change | Score | Soups at step | Total nodes | 5,000-node failures | Longest stuck streak |
+|---|---|---|---|---|---|---|---|
+| stay (baseline) | no | — | 20 | 36 | 51,725 | 8 | deadlock from step 40 |
+| stay | yes | 2 | 20 | 36 | 51,725 | 8 | deadlock |
+| recognize | no | 1 | 100 | 36, 72, 105, 141, 174 | 181,787 | 36 | none |
+| recognize | yes | 2 | 80 | 36, 72, 105, 141 | 127,450 | 25 | stuck from step 143 |
+| **recognize** | no | **4 (A+B)** | **120** | 33, 67, 99, 131, 163, 195 | **12,008** | **2** | none |
+| **recognize** | **yes** | **4 (A+B)** | **120** | 34, 68, 100, 132, 164, 196 | **11,828** | **2** | none |
+
+Forced Coordination: **0** in every configuration (dish rule, see below).
 
 **Findings**
 
-- **The deadlock is solved by plan recognition plus the stricter goal test**: 5 soups instead
-  of 1, with no stuck period. The partner is no longer imagined frozen, and each chef only
-  counts its own contribution.
-- **Search effort went up** (181,787 nodes, 36 failed searches): with a moving partner in the
-  imagined future, more goals are reachable but also more states are explored. To analyze.
-- **The convention adds nothing yet and gets stuck once** (step 143 onward). Cause:
-  **inconsistent predictions** from plan recognition. Chef 0 recognizes chef 1 heading to the
-  right onion pile and, being chef 0, assumes chef 1 yields at the shared tile. Chef 1 has
-  seen chef 0 standing still, has no movement to read, falls back to the **nearest**
-  candidate (the pot in front of chef 0, which is not even full), predicts no conflict and
-  moves too. Both collide and the same predictions repeat. This matches AIMA's condition
-  for plan recognition (§18.1.4): it only works when the other agent's actions determine
-  the joint plan **unambiguously**; a chef standing still gives no information.
+- **The deadlock is solved.** Plan recognition plus the stricter goal check removed it
+  (change 1): the partner is no longer imagined frozen, and each chef only counts its own
+  contribution.
+- **Option A made the search about 15× cheaper** (181,787 → 12,008 nodes; failed searches
+  36 → 2) and added a sixth soup. With impossible goals removed from the candidates, the
+  predicted partner behaves realistically, so far fewer imagined futures block the goal.
+- **Option B removed the convention's stuck state** (step 143 onward, 80 → 120). That stuck
+  state was the case AIMA warns about: a partner standing still gives no information, so
+  recognition was ambiguous and the two chefs predicted different joint plans. Yielding to
+  every plausible move keeps chef 1 consistent with the convention.
+- **The convention now neither helps nor hurts in Cramped Room** (120 with and without).
+  With good recognition, conflicts are rare here; it may matter more in other layouts or with
+  the LLM partner.
 - **Forced Coordination** scores 0 for a separate reason: the job rules never send the chef
   at the pots to collect a dish left on a counter (`dish_taken` in `choose_subtask`).
 
 ### Next
 
-- Improve plan recognition's candidate targets with observable pot status (e.g. an
-  empty-handed chef only targets a pot that is full and not cooking), so the fallback when
-  the partner has not moved is not misleading.
-- Decide whether to keep the convention (only useful if predictions become consistent).
-- Discuss with the owner of `search.py` whether the stricter `put_onion_in_pot` goal test
+- Fix the dish rule for Forced Coordination (in `search.py`; agree with its owner).
+- Discuss with the owner of `search.py` whether the stricter `put_onion_in_pot` goal check
   moves into `search.py`.
-- Fix the dish rule for Forced Coordination.
-- Analyze the higher search effort with plan recognition; then measure whether the full 36
-  joint actions per step are needed.
+- Compare the other search algorithms (BFS, DLS, IDS, Greedy) with this design (Step 4).
+- Measure whether the full 36 joint actions per step are ever needed.
 
 ## State Representation
 
@@ -707,6 +725,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 ## References
 
 - Carroll et al. (2019). *On the Utility of Learning about Humans for Human-AI Coordination.* NeurIPS 2019. Layouts: §4.1, Fig. 3. [arXiv:1910.05789](https://arxiv.org/abs/1910.05789)
-- Russell, S. & Norvig, P. (2020). *Artificial Intelligence: A Modern Approach*, 4th ed. Pearson. Ch. 2 (environments), Ch. 3 (search, §3.3.3 redundant paths), Ch. 18 (multiagent decision making, §18.1).
+- Russell, S. & Norvig, P. (2020). *Artificial Intelligence: A Modern Approach*, 4th ed. Pearson. Ch. 2 (environments), Ch. 3 (search: §3.1 problem formulation, goal states and IS-GOAL, §3.3.3 redundant paths, §3.6 heuristics), Ch. 4 (§4.3 nondeterministic actions, RESULTS), Ch. 18 (multiagent decision making, §18.1).
 - Agashe et al. (2023). *LLM-Coordination: Evaluating and Analyzing Multi-agent Coordination Abilities in Large Language Models.* [arXiv:2310.03903](https://arxiv.org/abs/2310.03903) · [code](https://github.com/eric-ai-lab/llm_coordination)
 - Overcooked-AI: [github.com/HumanCompatibleAI/overcooked_ai](https://github.com/HumanCompatibleAI/overcooked_ai)

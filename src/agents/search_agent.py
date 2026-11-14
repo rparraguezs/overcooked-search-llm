@@ -126,12 +126,23 @@ class SearchAgent(Agent):
             # Guess the partner's move at this point of the imagined future (partner model).
             partner_move = self.partner_model.predict(s, other, depth)
 
+            # Option B (2026-11-14): at the first step, if the partner's plan is ambiguous, chef 1
+            # considers EVERY plausible first move of chef 0 (a set of possible outcomes, AIMA
+            # 4.3) and yields if any of them conflicts. Only partner models that can list their
+            # possible moves (PlanRecognitionPartner) support this.
+            possible = None
+            if (self.use_convention and self.agent_index == 1 and depth == 0
+                    and hasattr(self.partner_model, "possible_moves")):
+                possible = self.partner_model.possible_moves(s, other)
+
             for my_move in Action.ALL_ACTIONS:
                 their_move = partner_move
                 if self.use_convention and self._conflict(s, other, my_move, partner_move):
                     if self.agent_index == 1:
                         continue              # chef 1 may not take a contested tile: skip this move
                     their_move = Action.STAY  # chef 0 wins the tie: the partner yields
+                if possible and any(self._conflict(s, other, my_move, m) for m in possible):
+                    continue                  # chef 1 yields to ANY plausible move of chef 0
 
                 # Joint action = (chef 0's move, chef 1's move); our move goes in our own slot.
                 joint = (my_move, their_move) if self.agent_index == 0 else (their_move, my_move)
