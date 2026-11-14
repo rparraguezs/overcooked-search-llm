@@ -42,7 +42,9 @@ PARTNER_MODEL_NAMES = ["stay", "continue", "recognize"]
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Play one Overcooked-AI game with two agents.")
+    parser = argparse.ArgumentParser(
+        description="Play one Overcooked-AI game with two agents.",
+        epilog="Full explanation of every option: python scripts/explain_options.py [option]")
     parser.add_argument("--layout", default="cramped_room", choices=LAYOUTS)
     parser.add_argument("--team", default="search+search", choices=TEAMS,
                         help="who plays: two search agents, search + LLM, or two LLMs")
