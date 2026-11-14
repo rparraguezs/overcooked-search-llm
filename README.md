@@ -20,7 +20,7 @@ game. The project's own logic (search agents, LLM partner, experiments) is still
 | `scripts/watch_episode.py` | Plays one episode and saves it as a GIF (graphics) | ✅ Uses random agents for now |
 | `src/agents/search.py` | Search algorithms (BFS, DLS, IDS, A*, greedy), partner models, jobs, `choose_subtask` (Feride) | ✅ |
 | `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal check (IS-GOAL) (Roberto) | ✅ |
-| `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4), using held item and pot status, with ambiguity handling (Roberto) | ✅ On branch `sandbox/solo-chef` |
+| `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4), using held item and pot status, with ambiguity handling (Roberto) | ✅ |
 | `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`; LLM teams pending |
 | `scripts/explain_options.py` | Explains every option of `play_agents.py`: values, defaults, examples, AIMA concepts | ✅ |
 | `src/llm/` | LLM partner agent (Feride) | 🔨 In progress |
@@ -438,7 +438,7 @@ Notes:
 
 How two search agents avoid getting in each other's way. Terms and section numbers follow
 **AIMA 4th edition** (Russell & Norvig), Chapter 18 "Multiagent Decision Making" unless noted.
-Status: implemented on branch `sandbox/solo-chef` (results below are from 2026-11-14). The Cramped Room deadlock is solved; Forced Coordination is still open.
+Status: implemented (results below are from 2026-11-14). The Cramped Room deadlock is solved; Forced Coordination is still open.
 
 ### The problem in AIMA's terms
 
