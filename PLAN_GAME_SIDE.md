@@ -26,7 +26,7 @@ Cramped Room). It must be ready for Feride's LLM agent to take one of the two sl
 - [x] Step 2: Play a full game with `AgentPair` (`scripts/play_agents.py`)
 - [x] Delivered to `main` (2026-11-14, commit `d5fb05f`): `search_agent.py` + `play_agents.py` only;
       sandboxes, GIFs and this plan stay on `sandbox/solo-chef`
-- [ ] Step 3: Fix the two failures found in the sandbox ← **next**
+- [ ] Step 3: Fix the two failures found in the sandbox (A deadlock: ✅ solved; B dish rule: next)
 - [ ] Step 4: Experiment runner and results table
 - [ ] Step 5: Progress package for Sunday
 
@@ -132,9 +132,15 @@ the same tile in front of the pot, collide, and repeat forever.
       inconsistent predictions when a chef stands still); stay = 20. Search effort rose with
       recognition (181,787 nodes, 36 failed searches). Details in README "Conflict Resolution
       Design". Forced Coordination still 0 (dish rule).
-- [ ] Improve plan recognition's candidate targets with pot status (empty hands -> pot only
-      if full and idle), then decide whether to keep the convention
-- [ ] Analyze the higher search effort with plan recognition
+- [x] **Option A:** candidate targets use pot status (empty hands -> pot only if full and
+      idle; dish pile only if a soup is coming; onion piles only if a pot needs onions)
+- [x] **Option B:** when recognition is ambiguous (partner did not move, or tied targets),
+      `possible_moves` lists the first step toward every plausible target and chef 1 yields
+      to any conflicting one (AIMA 18.1.4 "unambiguously"; set of outcomes as RESULTS, 4.3)
+- [x] Re-test (Cramped Room, A* + A*, 200 steps): **recognize = 120 (6 soups), 12,008 nodes,
+      2 failed searches; recognize + convention = 120, 11,828 nodes, 2 failures, no stuck
+      period.** Search effort ~15x lower than before option A. **Failure A (deadlock) solved.**
+- [ ] Decide whether to keep the convention (no effect in Cramped Room now)
 - [ ] Choose the fix (options: tie-break or convention, better partner model, joint
       planning, task allocation, stuck detection) and justify it with course concepts
 - [ ] Implement it and confirm the deadlock is gone
@@ -189,6 +195,7 @@ To decide together:
 | 2026-11-14 | Step 3 starts with the deadlock (A); dish rule (B) agreed with Feride first | A is on our side; B is in Feride's code |
 | 2026-11-14 | Conflict resolution: plan recognition + joint actions + convention "lowest index wins ties" | AIMA 18.1.3–18.1.4; recognition also works with the LLM partner |
 | 2026-11-14 | Stricter `put_onion_in_pot` goal test kept in our code for now | Avoid editing Feride's file before agreeing; document and discuss |
+| 2026-11-14 | Plan recognition uses pot status (A) and yields on ambiguity (B) | Fixes inconsistent predictions; AIMA 18.1.4 requires unambiguous plans |
 | | | |
 
 ## Notes
