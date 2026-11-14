@@ -22,7 +22,7 @@ Cramped Room). It must be ready for Feride's LLM agent to take one of the two sl
 
 - [x] Environment, README, smoke test, GIF viewer (`watch_episode.py`)
 - [x] Learning sandboxes: `sandbox_solo_chef.py`, `sandbox_two_chefs.py` (reference only)
-- [ ] Step 1: `SearchAgent` class
+- [ ] Step 1: `SearchAgent` class (1a, 1b, 1c, 1e done; 1d `reset()` pending)
 - [ ] Step 2: Play a full game with `AgentPair`
 - [ ] Step 3: Fix the two failures found in the sandbox
 - [ ] Step 4: Experiment runner and results table
@@ -38,13 +38,24 @@ Cramped Room). It must be ready for Feride's LLM agent to take one of the two sl
 
 To decide together:
 
-- [ ] What `__init__` receives (algorithm? partner model? search limits?)
-- [ ] What `action(state)` does each step, and what it returns when the search fails
-- [ ] What goes in `info_dict` (job name, plan length, nodes expanded, time?)
-- [ ] What `reset()` must clear between episodes
-- [ ] How the partner's predicted move enters the search (depth = timestep difference)
+- [x] **1a** `__init__(search, partner_model, max_nodes=5000, depth_limit=25)`: objects, not names;
+      each agent gets its own partner-model object; `super().__init__()` called last
+- [x] **1b** `action(state)`: observe partner → `choose_subtask` → `successors` → search →
+      first move of the plan (replan every step)
+- [x] **1c** Empty plan or no plan → `Action.STAY`; a `"wait"` job → `STAY` without searching
+- [x] **1e** `step_info` with 5 keys on every return: `job`, `found`, `plan_length`, `nodes`,
+      `time` (stored by Overcooked in `ep_infos`)
+- [ ] **1d** What `reset()` must clear between episodes
+- [x] Partner move in the search: `partner_model.predict(s, other, depth)` with
+      `depth = s.timestep - state.timestep`; joint action ordered (chef 0, chef 1)
+- [x] `partner_model.observe(state, other)` on the REAL state at the start of every step,
+      before the `"wait"` early return
 
 **Done when:** one `SearchAgent` returns a legal action from the start state of both layouts.
+
+First check (2026-11-14): `SearchAgent + SearchAgent` (A*, StayPartner) plugged into
+`AgentPair` ran 60 steps on both layouts without errors. Cramped Room scored 20; Forced
+Coordination 0 (the dish-on-counter rule, Step 3).
 
 ## Step 2: Play a full game
 
@@ -107,6 +118,9 @@ To decide together:
 | 2026-11-10 | Single shared utility (team score), cooperative game | Professor's guidance |
 | 2026-11-12 | Same situation at a different timestep = same search node (`StateKey`) | Feride's implementation |
 | 2026-11-13 | Work split: Roberto game side, Feride LLM agent | Team meeting |
+| 2026-11-14 | `SearchAgent` receives objects (search function, partner model), not names | Flexible; any partner model can be injected |
+| 2026-11-14 | Search failure or empty plan → STAY | Safe; the agent replans next step |
+| 2026-11-14 | Every step returns the same 5-key `step_info` | Lets Step 4 read metrics without special cases |
 | | | |
 
 ## Notes

@@ -18,10 +18,12 @@ game. The project's own logic (search agents, LLM partner, experiments) is still
 | `requirements.txt` | Pinned Overcooked-AI commit plus our dependencies | ✅ |
 | `scripts/smoke_test.py` | Checks the install, both layouts and the simulator used by search | ✅ |
 | `scripts/watch_episode.py` | Plays one episode and saves it as a GIF (graphics) | ✅ Uses random agents for now |
-| `src/agents/`, `src/llm/` | Python packages where our code goes | 📁 Empty, ready for code |
+| `src/agents/search.py` | Feride's search algorithms, partner models and job chooser | ✅ |
+| `src/agents/search_agent.py` | `SearchAgent`: an Overcooked player built on Feride's search (branch `sandbox/solo-chef`) | 🔨 In progress (see `PLAN_GAME_SIDE.md`) |
+| `src/llm/` | LLM partner | 🔨 Feride, in progress |
 | `experiments/`, `results/` | Experiment scripts and their outputs (outputs are git-ignored) | 📁 Empty |
 | `.env.example` | Template for each person's OpenAI key | ✅ |
-| Search agents, partner model, LLM partner, experiment runner, metrics | The project itself | 🔨 To build |
+| Game runner, experiment runner, metrics | Remaining project pieces | 🔨 To build |
 
 ## Setup (level 0)
 
@@ -181,7 +183,8 @@ For a guided tour of the API, see the official
 ```
 scripts/smoke_test.py   environment check (run this first)
 scripts/watch_episode.py  play one episode and save it as a GIF
-src/agents/             search agents (BFS, depth-limited, A*, greedy best-first)
+src/agents/search.py    Feride's search algorithms (BFS, DLS, IDS, A*, greedy), partner models, jobs
+src/agents/search_agent.py  SearchAgent: plugs Feride's search into Overcooked's Agent interface
 src/llm/                LLM partner: state-to-text, prompts, OpenAI calls
 experiments/            scripts that run pairings and layouts
 results/                experiment outputs (ignored by git)
