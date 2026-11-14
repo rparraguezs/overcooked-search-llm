@@ -19,7 +19,8 @@ game. The project's own logic (search agents, LLM partner, experiments) is still
 | `scripts/smoke_test.py` | Checks the install, both layouts and the simulator used by search | ✅ |
 | `scripts/watch_episode.py` | Plays one episode and saves it as a GIF (graphics) | ✅ Uses random agents for now |
 | `src/agents/search.py` | Search algorithms (BFS, DLS, IDS, A*, greedy), partner models, jobs, `choose_subtask` (Feride) | ✅ |
-| `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface (Roberto) | ✅ |
+| `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal test (Roberto) | ✅ |
+| `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4) (Roberto) | ✅ On branch `sandbox/solo-chef` |
 | `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`; LLM teams pending |
 | `src/llm/` | LLM partner agent (Feride) | 🔨 In progress |
 | `experiments/`, `results/` | Experiment scripts and their outputs (outputs are git-ignored) | 📁 Empty |
@@ -173,6 +174,8 @@ here when the LLM agent is ready.
 python scripts/play_agents.py                                          # Cramped Room, A* + A*, 200 steps
 python scripts/play_agents.py --layout forced_coordination --algo1 bfs  # mixed team
 python scripts/play_agents.py --partner continue --horizon 300 --gif results/game.gif
+python scripts/play_agents.py --partner recognize                       # best so far: 5 soups
+python scripts/play_agents.py --partner recognize --convention
 ```
 
 | Option | Values | Default | Meaning |
@@ -180,7 +183,8 @@ python scripts/play_agents.py --partner continue --horizon 300 --gif results/gam
 | `--layout` | `cramped_room`, `forced_coordination` | `cramped_room` | Kitchen to play in |
 | `--team` | `search+search`, `search+llm`, `llm+llm` | `search+search` | Who plays. LLM teams stop with "not available yet" until the LLM agent exists |
 | `--algo0`, `--algo1` | `bfs`, `dls`, `ids`, `astar`, `greedy` | `astar` | Search algorithm of chef 0 / chef 1 (ignored for an LLM chef) |
-| `--partner` | `stay`, `continue` | `stay` | How each search agent predicts the other chef inside its search |
+| `--partner` | `stay`, `continue`, `recognize` | `stay` | How each search agent predicts the other chef inside its search. `recognize` = plan recognition (see [Conflict Resolution Design](#conflict-resolution-design)) |
+| `--convention` | flag | off | Apply the convention "lowest index wins ties" inside each search |
 | `--llm-model` | model name | `OPENAI_MODEL` in `.env` | LLM model, for LLM teams only |
 | `--horizon` | number | `200` | Time steps to play |
 | `--gif` | file path | none (no GIF) | Save the game as an animated GIF |
@@ -206,15 +210,20 @@ Final team score: 20
 GIF saved: results/game.gif
 ```
 
-**Current behavior (2026-11-14), known issues being fixed:**
+**Current behavior (2026-11-14)**, Cramped Room, A* + A*, 200 steps:
 
-- Cramped Room (A* + A*, `stay`, 200 steps): **20 points**. One soup is delivered at step 36;
-  from step 40 both chefs try to enter the single tile in front of the pot every step, collide
-  and repeat forever (**deadlock**).
+| Command | Score | What happens |
+|---|---|---|
+| `--partner stay` | 20 | One soup at step 36, then **deadlock** from step 40: both chefs try to enter the single tile in front of the pot every step, collide and repeat |
+| `--partner recognize` | **100** | 5 soups (steps 36, 72, 105, 141, 174), no stuck period; more search (181,787 nodes vs 51,725), so a run takes longer |
+| `--partner recognize --convention` | 80 | 4 soups, then stuck from step 143 (inconsistent predictions) |
+
 - Some steps show a search using the whole 5,000-node budget and then staying still (a failed
   search).
-- Forced Coordination: **0 points**. Handoffs work, but the job rules never send the chef at
-  the pots to pick up a dish left on the counter.
+- Forced Coordination: **0 points** in every configuration. Handoffs work, but the job rules
+  never send the chef at the pots to pick up a dish left on the counter.
+
+Details, causes and AIMA references: [Conflict Resolution Design](#conflict-resolution-design).
 
 ### Optional: official verification
 
