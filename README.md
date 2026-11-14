@@ -500,7 +500,7 @@ python scripts/play_agents.py --partner stay                      # baseline (pr
 
 ### Results so far (A* + A*, Cramped Room, 200 steps)
 
-Three changes were made on top of the design above, in order:
+Two changes were made on top of the design above, in order:
 
 1. **Stricter goal test for `put_onion_in_pot`** (local override in `SearchAgent._own_goal`,
    to be discussed with the owner of `search.py`). The original goal test, "hands empty and
