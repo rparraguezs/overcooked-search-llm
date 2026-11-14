@@ -9,6 +9,7 @@ Inherited from overcooked_ai_py.agents.agent.Agent (do not rewrite these):
 
 from overcooked_ai_py.agents.agent import Agent
 from overcooked_ai_py.mdp.actions import Action
+import time
 
 from src.agents.search import choose_subtask
 
@@ -35,8 +36,6 @@ class SearchAgent(Agent):
         Receives the current OvercookedState.
         Must return (action, info_dict), where action is one of Action.ALL_ACTIONS.
         """
-        # TODO (Step 1e): what to record in info_dict.
-
         # Index of the other chef: 0 -> 1, 1 -> 0 (self.agent_index is set by AgentPair).
         other = 1 - self.agent_index
 
@@ -44,13 +43,13 @@ class SearchAgent(Agent):
         # Done first, before any early return, so no step is ever skipped.
         self.partner_model.observe(state, other)
 
-        # Feride's job chooser: picks our chef's next sub-goal (get_onion, deliver, ...)
+        # Job chooser: picks our chef's next sub-goal (get_onion, deliver, ...)
         # from what it holds and the pot status. self.mdp (the kitchen) is set by Overcooked.
         job = choose_subtask(state, self.mdp, self.agent_index)
 
         # Nothing useful to do right now: stand still, no search needed.
         if job.name == "wait":
-            return Action.STAY, {}
+            return Action.STAY,  {"job": "wait", "found": False, "plan_length": 0,"nodes": 0, "time": 0.0}
 
         # successors(s) is handed to the search, which calls it for every imagined state s it
         # expands. It yields (our move, resulting state, team reward) for each of our 6 moves.
@@ -73,14 +72,22 @@ class SearchAgent(Agent):
 
         # Run the search algorithm chosen in __init__ (bfs, dls, ids, astar or greedy)
         # from the real state, toward the job's goal.
+        start = time.perf_counter()
         result = self.search(state, successors, job.is_goal, heuristic=job.heuristic,
                              max_nodes=self.max_nodes, depthLimit=self.depth_limit)
-
+        elapsed = time.perf_counter() - start
+        step_info = {
+                    "job": job.name,                     # sub-goal chosen this step, e.g. "get_onion"
+                    "found": result.found,               # did the search reach the job's goal?
+                    "plan_length": len(result.plan),     # moves in the plan (0 if none)
+                    "nodes": result.nodeExpanded,        # nodes expanded by the search
+                    "time": elapsed,                     # seconds spent searching
+                    }
         # Plan found with at least one move: execute only its first move.
         # The agent replans from scratch on the next step.
         if result.found and result.plan:
-            return result.plan[0], {}
+            return result.plan[0], step_info
 
         # Already at the goal (empty plan) or no plan within the limits: stay still and retry
         # next step.
-        return Action.STAY, {}
+        return Action.STAY, step_info
