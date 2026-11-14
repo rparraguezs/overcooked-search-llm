@@ -97,8 +97,34 @@ with `--team search+llm` (clean "not available yet" message). What the step log 
 **Failure A: Deadlock in Cramped Room.** Both chefs predict the other will STAY, step into
 the same tile in front of the pot, collide, and repeat forever.
 
-- [ ] Understand the failed 5,000-node searches seen in Step 2 (likely related: the partner
-      is predicted frozen in a small kitchen)
+- [x] Understand the failed 5,000-node searches: with partner model `stay`, the partner standing
+      on the only tile in front of the pot is imagined frozen there forever, so the goal is
+      unreachable in the search (resolves when it leaves; costs 5,000 nodes per step)
+- [x] Decision: joint actions (AIMA 18.1.3) + convention "lowest index wins ties" (18.1.4),
+      with the partner predicted by **plan recognition** (18.1.4), which also works with the LLM
+- [x] Implemented (WIP): `src/agents/partner_models.py` (`PlanRecognitionPartner`: held item
+      -> candidate targets; distance before vs now -> recognized target; predict one step
+      toward it, face it, INTERACT); `SearchAgent(use_convention=True)` (chef 1 may not take a
+      contested tile; chef 0 assumes chef 1 yields); `play_agents.py --partner recognize --convention`
+
+  Results, 200 steps, A* + A*:
+
+  | Layout | Partner model | Convention | Score | Total nodes | 5,000-node failures |
+  |---|---|---|---|---|---|
+  | Cramped Room | stay | no | 20 | 51,725 | 8 |
+  | Cramped Room | recognize | no | 20 | 10,662 | 1 |
+  | Cramped Room | stay | yes | 20 | 51,708 | 8 |
+  | Cramped Room | recognize | yes | **0** | 6,351 | 0 |
+  | Forced Coordination | stay / recognize / recognize+convention | | 0 | ~500 | 0 |
+
+  Findings: plan recognition cuts search effort ~5x and removes almost all failed searches.
+  With the convention, a new **"politeness" livelock** appears: chef 0's goal test for
+  `put_onion_in_pot` (hands empty AND pot total increased) is satisfied in its imagination by
+  chef 1's onion plus chef 0 dropping its own onion on a counter, so chef 0 waits for chef 1,
+  while chef 1 predicts chef 0 is going first and yields. Two causes:
+  1. Goal-test loophole in `job_put_onion_in_pot` (Feride's code): credits the partner's onion.
+  2. Inconsistent predictions: each chef predicts the other goes first.
+- [ ] Decide how to close the goal-test loophole (agree with Feride) and re-test
 - [ ] Choose the fix (options: tie-break or convention, better partner model, joint
       planning, task allocation, stuck detection) and justify it with course concepts
 - [ ] Implement it and confirm the deadlock is gone
