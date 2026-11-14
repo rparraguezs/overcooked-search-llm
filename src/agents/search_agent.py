@@ -11,7 +11,8 @@ from overcooked_ai_py.agents.agent import Agent
 from overcooked_ai_py.mdp.actions import Action, Direction
 import time
 
-from src.agents.search import choose_subtask, NextAction, held_item
+from src.agents.search import (choose_subtask, NextAction, held_item, job_pickup,
+                               walkable_area, is_usable, pot_state)
 
 
 class SearchAgent(Agent):
@@ -29,6 +30,37 @@ class SearchAgent(Agent):
     def reset(self):
         """Called between episodes. Clear anything that belongs to one game only."""
         self.partner_model.reset()
+
+    # ---- Dish rule (Step 3, Failure B) -------------------------------------------------------
+    # In search.py, choose_subtask only gives an empty-handed chef the get_dish job if no dish is
+    # "taken", and it counts a dish lying on a counter as taken. In Forced Coordination the chef
+    # at the pots then never collects the dish its partner handed over, and no soup is delivered.
+    # Corrected rule (only jobs this chef can actually complete from its own area, cf. applicable
+    # actions, AIMA 4th ed. Section 3.1):
+    #   an empty-handed chef gets get_dish (from a dish pile OR a counter it can reach) if it can
+    #   reach a pot with a soup cooking or ready, and no chef already holds a dish or a soup.
+    # A chef that cannot reach any pot never takes a dish from a counter, so a dish handed over
+    # is not picked back up (no ping-pong). Temporary local override: to discuss with Feride.
+
+    def _dish_rule(self, state, job):
+        """Return get_dish when the corrected rule applies; otherwise the job unchanged."""
+        me = self.agent_index
+        if held_item(state.players[me]) is not None or job.name in ("get_dish", "start_cooking"):
+            return job                                    # starting a full pot comes first
+        if any(held_item(p) in ("dish", "soup") for p in state.players):
+            return job                                    # someone already has a dish or soup
+
+        area = walkable_area(self.mdp, state.players[me].position)    # tiles this chef can walk on
+        soup_here = any(pot_state(state, p)[1] in ("cooking", "ready") and is_usable(p, area)
+                        for p in self.mdp.get_pot_locations())
+        if not soup_here:
+            return job                                    # no soup this chef could collect
+
+        counters = set(self.mdp.get_counter_locations())
+        sources = {d for d in self.mdp.get_dish_dispenser_locations() if is_usable(d, area)}
+        sources |= {c for c, obj in state.objects.items()
+                    if c in counters and obj.name == "dish" and is_usable(c, area)}
+        return job_pickup(me, "dish", sources) if sources else job
 
     # ---- Stricter goal test for put_onion_in_pot (Step 3) -------------------------------------
     # The goal test in search.py (job_put_onion_in_pot) is "our hands are empty AND the pots
@@ -111,6 +143,7 @@ class SearchAgent(Agent):
         # Job chooser: picks our chef's next sub-goal (get_onion, deliver, ...)
         # from what it holds and the pot status. self.mdp (the kitchen) is set by Overcooked.
         job = choose_subtask(state, self.mdp, self.agent_index)
+        job = self._dish_rule(state, job)  # corrected dish rule (see above)
         job = self._own_goal(state, job)   # stricter goal test for put_onion_in_pot (see above)
 
         # Nothing useful to do right now: stand still, no search needed.
