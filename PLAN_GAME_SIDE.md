@@ -63,7 +63,8 @@ Coordination 0 (the dish-on-counter rule, Step 3).
 
 To decide together:
 
-- [ ] Command-line options (layout, algorithm per chef, partner model, horizon)
+- [x] Command-line options: `--layout`, `--team` (search+search, search+llm, llm+llm),
+      `--algo0`, `--algo1`, `--partner`, `--llm-model`, `--horizon`, `--gif` (template created)
 - [ ] Use Overcooked's `AgentPair` + `env.get_rollouts` instead of our own loop
 - [ ] What to print at the end (score, soups, per-chef info)
 
