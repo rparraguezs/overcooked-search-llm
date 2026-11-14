@@ -27,7 +27,7 @@ class SearchAgent(Agent):
 
     def reset(self):
         """Called between episodes. Clear anything that belongs to one game only."""
-        # TODO (Step 1d): decide what per-episode memory this agent keeps.
+        self.partner_model.reset()
         pass
 
     def action(self, state):
