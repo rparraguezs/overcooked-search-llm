@@ -19,7 +19,7 @@ game. The project's own logic (search agents, LLM partner, experiments) is still
 | `scripts/smoke_test.py` | Checks the install, both layouts and the simulator used by search | ✅ |
 | `scripts/watch_episode.py` | Plays one episode and saves it as a GIF (graphics) | ✅ Uses random agents for now |
 | `src/agents/search.py` | Search algorithms (BFS, DLS, IDS, A*, greedy), partner models, jobs, `choose_subtask` (Feride) | ✅ |
-| `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal check (IS-GOAL) (Roberto) | ✅ |
+| `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal check (IS-GOAL); corrected dish rule (Roberto) | ✅ |
 | `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4), using held item and pot status, with ambiguity handling (Roberto) | ✅ |
 | `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`; LLM teams pending |
 | `scripts/explain_options.py` | Explains every option of `play_agents.py`: values, defaults, examples, AIMA concepts | ✅ |
@@ -229,8 +229,9 @@ GIF saved: results/game.gif
 | `--partner recognize` | **120** | 6 soups, no stuck period, 12,008 nodes in total |
 | `--partner recognize --convention` | **120** | 6 soups, no stuck period, 11,828 nodes in total |
 
-- Forced Coordination: **0 points** in every configuration. Handoffs work, but the job rules
-  never send the chef at the pots to pick up a dish left on the counter.
+Forced Coordination, A* + A*, 200 steps: **100 points** (5 soups, at steps 46, 91, 136, 153,
+190) with **every** partner model, after the dish-rule fix. The chefs are separated by a
+counter and can never block each other, so the partner model makes no difference there.
 
 Details, causes and AIMA references: [Conflict Resolution Design](#conflict-resolution-design).
 
@@ -438,7 +439,7 @@ Notes:
 
 How two search agents avoid getting in each other's way. Terms and section numbers follow
 **AIMA 4th edition** (Russell & Norvig), Chapter 18 "Multiagent Decision Making" unless noted.
-Status: implemented (results below are from 2026-11-14). The Cramped Room deadlock is solved; Forced Coordination is still open.
+Status: implemented (results below are from 2026-11-14). Both failures are solved: the Cramped Room deadlock and the Forced Coordination dish rule.
 
 ### The problem in AIMA's terms
 
@@ -552,6 +553,19 @@ Changes on top of the initial design, in the order they were made (all 2026-11-1
 2. **Conflict definition corrected:** the convention applies only when **both** chefs move.
 3. **Option A:** candidate targets use pot status.
 4. **Option B:** chef 1 yields to any plausible move of chef 0 when recognition is ambiguous.
+5. **Dish rule** (local override in `SearchAgent._dish_rule`, to be discussed with the owner of
+   `search.py`). `choose_subtask` only sent an empty-handed chef to get a dish if no dish was
+   "taken", and counted a dish **lying on a counter** as taken, so in Forced Coordination the
+   chef at the pots never collected the dish its partner handed over. Corrected rule, based
+   on giving each chef only jobs it can complete from its own area (cf. **applicable**
+   actions: `ACTIONS(s)` returns the actions that "can be executed in s", AIMA §3.1):
+
+   > An empty-handed chef gets `get_dish` (from a dish pile **or a counter** it can reach) if
+   > it can reach **a pot with a soup cooking or ready**, and **no chef already holds** a dish
+   > or a soup. Starting a full pot still comes first.
+
+   A chef that cannot reach any pot never takes a dish from a counter, so a dish handed over
+   is not picked back up (no ping-pong).
 
 Cramped Room:
 
@@ -565,7 +579,17 @@ Cramped Room:
 | **recognize** | no | **4 (A+B)** | **120** | 33, 67, 99, 131, 163, 195 | **12,008** | **2** | none |
 | **recognize** | **yes** | **4 (A+B)** | **120** | 34, 68, 100, 132, 164, 196 | **11,828** | **2** | none |
 
-Forced Coordination: **0** in every configuration (dish rule, see below).
+Forced Coordination (after change 5):
+
+| Partner model | Convention | Score | Soups at step | Total nodes | 5,000-node failures |
+|---|---|---|---|---|---|
+| stay | no | **100** | 46, 91, 136, 153, 190 | 1,974 | 0 |
+| continue | no | **100** | 46, 91, 136, 153, 190 | 1,994 | 0 |
+| recognize | no | **100** | 46, 91, 136, 153, 190 | 2,238 | 0 |
+| recognize | yes | **100** | 46, 91, 136, 153, 190 | 2,238 | 0 |
+
+Before change 5, Forced Coordination scored **0** in every configuration. Change 5 does not
+affect Cramped Room (same scores as above).
 
 **Findings**
 
@@ -588,12 +612,18 @@ Forced Coordination: **0** in every configuration (dish rule, see below).
   matter. This supports AIMA's condition that plan recognition needs actions that determine
   the plan unambiguously (§18.1.4). Together the three models form a progression:
   no prediction (`stay`), naive prediction (`continue`), goal-based prediction (`recognize`).
-- **Forced Coordination** scores 0 for a separate reason: the job rules never send the chef
-  at the pots to collect a dish left on a counter (`dish_taken` in `choose_subtask`).
+- **The dish rule fixed Forced Coordination** (0 → 100, 5 soups) for every partner model.
+  Handoffs over the counter already worked; the missing piece was letting the chef at the
+  pots collect a dish left on the counter.
+- **In Forced Coordination the partner model makes no difference** (100 for all four): the
+  counter separates the chefs, so they never compete for a tile, and every prediction leads
+  to the same plans. Coordination there is about **task sequencing** (handoffs), while in
+  Cramped Room it is about **sharing space**, where plan recognition is decisive.
 
 ### Next
 
-- Fix the dish rule for Forced Coordination (in `search.py`; agree with its owner).
+- Discuss with the owner of `search.py` whether the corrected dish rule (`_dish_rule`) moves
+  into `choose_subtask`.
 - Discuss with the owner of `search.py` whether to keep `continue` as a second baseline or
   remove it from `play_agents.py`.
 - Discuss with the owner of `search.py` whether the stricter `put_onion_in_pot` goal check

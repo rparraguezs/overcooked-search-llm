@@ -26,7 +26,8 @@ Cramped Room). It must be ready for Feride's LLM agent to take one of the two sl
 - [x] Step 2: Play a full game with `AgentPair` (`scripts/play_agents.py`)
 - [x] Delivered to `main` (2026-11-14, commit `d5fb05f`): `search_agent.py` + `play_agents.py` only;
       sandboxes, GIFs and this plan stay on `sandbox/solo-chef`
-- [ ] Step 3: Fix the two failures found in the sandbox (A deadlock: ✅ solved; B dish rule: next)
+- [x] Step 3: Fix the two failures found in the sandbox (A deadlock ✅; B dish rule ✅)
+- [x] Delivered to `main` (2026-11-14, commit `7e95aef`): conflict resolution + explain_options
 - [ ] Step 4: Experiment runner and results table
 - [ ] Step 5: Progress package for Sunday
 
@@ -150,8 +151,13 @@ the same tile in front of the pot, collide, and repeat forever.
 **Failure B: Dish never collected in Forced Coordination.** `choose_subtask` counts a dish
 lying on a counter as "taken", so the chef who can reach the pots never picks it up.
 
-- [ ] Agree the rule change with Feride (it is in her code; the `dish_taken` check)
-- [ ] Confirm soups are delivered in Forced Coordination
+- [x] Rule decided: an empty-handed chef gets `get_dish` (dish pile or reachable counter) if
+      it can reach a pot with a soup cooking or ready and no chef holds a dish or soup
+      (jobs must be achievable from the chef's own area; cf. applicable actions, AIMA 3.1)
+- [x] Implemented as a local override (`SearchAgent._dish_rule`); **to discuss with Feride**
+      whether it moves into `choose_subtask`
+- [x] Confirmed: Forced Coordination **0 -> 100 points (5 soups)** with every partner model;
+      Cramped Room unchanged (recognize = 120)
 
 **Done when:** both layouts deliver soups with two search agents.
 
@@ -199,11 +205,12 @@ To decide together:
 | 2026-11-14 | Stricter `put_onion_in_pot` goal test kept in our code for now | Avoid editing Feride's file before agreeing; document and discuss |
 | 2026-11-14 | Plan recognition uses pot status (A) and yields on ambiguity (B) | Fixes inconsistent predictions; AIMA 18.1.4 requires unambiguous plans |
 | 2026-11-14 | Keep `--partner continue` for now | Possible second baseline (naive prediction); decide with Feride |
+| 2026-11-14 | Corrected dish rule as a local override in `SearchAgent` | Fixes Forced Coordination without editing Feride's file before agreeing |
 | | | |
 
 ## To discuss with Feride
 
-- Dish rule in `choose_subtask` (`dish_taken` counts a dish on a counter as taken): blocks Forced Coordination
+- Dish rule: move the corrected rule (`SearchAgent._dish_rule`) into `choose_subtask`? (it fixed Forced Coordination: 0 -> 100)
 - Move the stricter `put_onion_in_pot` goal check (`SearchAgent._own_goal`) into `search.py`?
 - Keep `--partner continue` as a second baseline, or remove it from `play_agents.py`?
 - Optional: move the job logic (`choose_subtask`, jobs) out of `search.py` into its own module
