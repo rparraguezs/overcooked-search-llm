@@ -22,6 +22,7 @@ game. The project's own logic (search agents, LLM partner, experiments) is still
 | `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal check (IS-GOAL) (Roberto) | ✅ |
 | `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4), using held item and pot status, with ambiguity handling (Roberto) | ✅ On branch `sandbox/solo-chef` |
 | `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`; LLM teams pending |
+| `scripts/explain_options.py` | Explains every option of `play_agents.py`: values, defaults, examples, AIMA concepts | ✅ |
 | `src/llm/` | LLM partner agent (Feride) | 🔨 In progress |
 | `experiments/`, `results/` | Experiment scripts and their outputs (outputs are git-ignored) | 📁 Empty |
 | `.env.example` | Template for each person's OpenAI key | ✅ |
@@ -189,6 +190,15 @@ python scripts/play_agents.py --partner recognize --convention
 | `--horizon` | number | `200` | Time steps to play |
 | `--gif` | file path | none (no GIF) | Save the game as an animated GIF |
 
+For a full explanation of each option (every value, default, example and the AIMA concept
+behind it), run the helper:
+
+```bash
+python scripts/explain_options.py              # all options
+python scripts/explain_options.py partner      # one option
+python scripts/explain_options.py --list       # option names only
+```
+
 How it works (`main()` runs these in order):
 
 | Function | What it does |
@@ -245,6 +255,7 @@ For a guided tour of the API, see the official
 scripts/smoke_test.py   environment check (run this first)
 scripts/watch_episode.py  play one episode and save it as a GIF
 scripts/play_agents.py  play one game between two agents (step log + optional GIF)
+scripts/explain_options.py  explains every option of play_agents.py
 src/agents/search.py    search algorithms, partner models, jobs (choose_subtask)
 src/agents/search_agent.py  SearchAgent: Overcooked Agent built on the search code
 src/agents/partner_models.py  PlanRecognitionPartner (plan recognition, AIMA 18.1.4)
