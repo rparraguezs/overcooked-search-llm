@@ -141,6 +141,8 @@ the same tile in front of the pot, collide, and repeat forever.
       2 failed searches; recognize + convention = 120, 11,828 nodes, 2 failures, no stuck
       period.** Search effort ~15x lower than before option A. **Failure A (deadlock) solved.**
 - [ ] Decide whether to keep the convention (no effect in Cramped Room now)
+- [x] Tested `--partner continue` with the current agent: **0 points**, stuck from about step 7
+      (193 steps). Kept as an option for now; **to discuss with Feride** (second baseline or remove)
 - [ ] Choose the fix (options: tie-break or convention, better partner model, joint
       planning, task allocation, stuck detection) and justify it with course concepts
 - [ ] Implement it and confirm the deadlock is gone
@@ -196,7 +198,15 @@ To decide together:
 | 2026-11-14 | Conflict resolution: plan recognition + joint actions + convention "lowest index wins ties" | AIMA 18.1.3–18.1.4; recognition also works with the LLM partner |
 | 2026-11-14 | Stricter `put_onion_in_pot` goal test kept in our code for now | Avoid editing Feride's file before agreeing; document and discuss |
 | 2026-11-14 | Plan recognition uses pot status (A) and yields on ambiguity (B) | Fixes inconsistent predictions; AIMA 18.1.4 requires unambiguous plans |
+| 2026-11-14 | Keep `--partner continue` for now | Possible second baseline (naive prediction); decide with Feride |
 | | | |
+
+## To discuss with Feride
+
+- Dish rule in `choose_subtask` (`dish_taken` counts a dish on a counter as taken): blocks Forced Coordination
+- Move the stricter `put_onion_in_pot` goal check (`SearchAgent._own_goal`) into `search.py`?
+- Keep `--partner continue` as a second baseline, or remove it from `play_agents.py`?
+- Optional: move the job logic (`choose_subtask`, jobs) out of `search.py` into its own module
 
 ## Notes
 

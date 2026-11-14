@@ -225,6 +225,7 @@ GIF saved: results/game.gif
 | Command | Score | What happens |
 |---|---|---|
 | `--partner stay` | 20 | One soup at step 36, then **deadlock** from step 40: both chefs try to enter the single tile in front of the pot every step, collide and repeat |
+| `--partner continue` | 0 | Stuck from about step 7 to the end (193 steps): repeating the last move says nothing about the partner's goal |
 | `--partner recognize` | **120** | 6 soups, no stuck period, 12,008 nodes in total |
 | `--partner recognize --convention` | **120** | 6 soups, no stuck period, 11,828 nodes in total |
 
@@ -558,6 +559,7 @@ Cramped Room:
 |---|---|---|---|---|---|---|---|
 | stay (baseline) | no | — | 20 | 36 | 51,725 | 8 | deadlock from step 40 |
 | stay | yes | 2 | 20 | 36 | 51,725 | 8 | deadlock |
+| continue | no | 4 (A+B) | 0 | — | 12,571 | 2 | stuck from about step 7 (193 steps) |
 | recognize | no | 1 | 100 | 36, 72, 105, 141, 174 | 181,787 | 36 | none |
 | recognize | yes | 2 | 80 | 36, 72, 105, 141 | 127,450 | 25 | stuck from step 143 |
 | **recognize** | no | **4 (A+B)** | **120** | 33, 67, 99, 131, 163, 195 | **12,008** | **2** | none |
@@ -580,12 +582,20 @@ Forced Coordination: **0** in every configuration (dish rule, see below).
 - **The convention now neither helps nor hurts in Cramped Room** (120 with and without).
   With good recognition, conflicts are rare here; it may matter more in other layouts or with
   the LLM partner.
+- **`continue` (repeat the partner's last move) scores 0**, worse than assuming the partner
+  never moves (`stay`, 20). Momentum alone does not reveal the partner's **goal**: a chef that
+  just turned or stopped looks frozen, so predictions are wrong exactly at the moments that
+  matter. This supports AIMA's condition that plan recognition needs actions that determine
+  the plan unambiguously (§18.1.4). Together the three models form a progression:
+  no prediction (`stay`), naive prediction (`continue`), goal-based prediction (`recognize`).
 - **Forced Coordination** scores 0 for a separate reason: the job rules never send the chef
   at the pots to collect a dish left on a counter (`dish_taken` in `choose_subtask`).
 
 ### Next
 
 - Fix the dish rule for Forced Coordination (in `search.py`; agree with its owner).
+- Discuss with the owner of `search.py` whether to keep `continue` as a second baseline or
+  remove it from `play_agents.py`.
 - Discuss with the owner of `search.py` whether the stricter `put_onion_in_pot` goal check
   moves into `search.py`.
 - Compare the other search algorithms (BFS, DLS, IDS, Greedy) with this design (Step 4).
