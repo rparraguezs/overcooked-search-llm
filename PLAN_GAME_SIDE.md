@@ -22,9 +22,11 @@ Cramped Room). It must be ready for Feride's LLM agent to take one of the two sl
 
 - [x] Environment, README, smoke test, GIF viewer (`watch_episode.py`)
 - [x] Learning sandboxes: `sandbox_solo_chef.py`, `sandbox_two_chefs.py` (reference only)
-- [ ] Step 1: `SearchAgent` class (1a, 1b, 1c, 1e done; 1d `reset()` pending)
-- [ ] Step 2: Play a full game with `AgentPair`
-- [ ] Step 3: Fix the two failures found in the sandbox
+- [x] Step 1: `SearchAgent` class (`src/agents/search_agent.py`)
+- [x] Step 2: Play a full game with `AgentPair` (`scripts/play_agents.py`)
+- [x] Delivered to `main` (2026-11-14, commit `d5fb05f`): `search_agent.py` + `play_agents.py` only;
+      sandboxes, GIFs and this plan stay on `sandbox/solo-chef`
+- [ ] Step 3: Fix the two failures found in the sandbox ← **next**
 - [ ] Step 4: Experiment runner and results table
 - [ ] Step 5: Progress package for Sunday
 
@@ -45,7 +47,9 @@ To decide together:
 - [x] **1c** Empty plan or no plan → `Action.STAY`; a `"wait"` job → `STAY` without searching
 - [x] **1e** `step_info` with 5 keys on every return: `job`, `found`, `plan_length`, `nodes`,
       `time` (stored by Overcooked in `ep_infos`)
-- [ ] **1d** What `reset()` must clear between episodes
+- [x] **1d** `reset()` calls `self.partner_model.reset()`: the partner model's memory is the
+      only per-game state; settings (algorithm, limits) are kept. Works because
+      `super().__init__()` is the last line of `__init__`
 - [x] Partner move in the search: `partner_model.predict(s, other, depth)` with
       `depth = s.timestep - state.timestep`; joint action ordered (chef 0, chef 1)
 - [x] `partner_model.observe(state, other)` on the REAL state at the start of every step,
@@ -59,22 +63,42 @@ Coordination 0 (the dish-on-counter rule, Step 3).
 
 ## Step 2: Play a full game
 
-**Files:** `scripts/play_agents.py` (new); `build_team()` in `scripts/watch_episode.py`
+**File:** `scripts/play_agents.py` (new)
 
-To decide together:
+Decisions:
 
 - [x] Command-line options: `--layout`, `--team` (search+search, search+llm, llm+llm),
-      `--algo0`, `--algo1`, `--partner`, `--llm-model`, `--horizon`, `--gif` (template created)
-- [ ] Use Overcooked's `AgentPair` + `env.get_rollouts` instead of our own loop
-- [ ] What to print at the end (score, soups, per-chef info)
+      `--algo0`, `--algo1`, `--partner`, `--llm-model`, `--horizon`, `--gif`
+- [x] **2a** `build_team`: `search+search` builds two `SearchAgent`s, each with its own
+      algorithm and its OWN partner-model object; LLM teams stop with a clear message until
+      Feride's LLM agent exists
+- [x] **2b** `play`: `OvercookedGridworld.from_layout_name` + `OvercookedEnv.from_mdp(horizon)`
+      + `env.get_rollouts(team, num_games=1)` (Overcooked runs the loop, not our script)
+- [x] **2c** `print_summary`: one line per time step with each chef's type, action and nodes
+      expanded, plus the running score; final team score at the end
+- [x] **2d** `save_gif`: Overcooked's `StateVisualizer`, headless pygame (SDL dummy drivers)
 
 **Done when:** `SearchAgent + SearchAgent` play 200 steps on both layouts and a GIF is saved.
+
+Result (2026-11-14, Cramped Room, A* + A*, partner `stay`, 200 steps): **20 points (1 soup)**.
+Verified again from a fresh clone of `main`, on Forced Coordination with `--algo1 bfs`, and
+with `--team search+llm` (clean "not available yet" message). What the step log shows:
+
+| Steps | What happens | Meaning |
+|---|---|---|
+| 0–17 | Onions fetched and potted | Cooperation works |
+| 3–5, 7–9, 11–12, 16–17 | One chef's search hits 5,000 nodes, then STAY | **Failed searches**: the costliest steps of the game |
+| 18–32 | Both STAY, 0 nodes | Soup cooking: `wait` job, no search (normal) |
+| 36 | +20 | First soup delivered |
+| 40–199 | Chef 0 →, chef 1 ←, 8 nodes each, forever | **Deadlock** (Failure A) |
 
 ## Step 3: Fix the two failures found in the sandbox
 
 **Failure A: Deadlock in Cramped Room.** Both chefs predict the other will STAY, step into
 the same tile in front of the pot, collide, and repeat forever.
 
+- [ ] Understand the failed 5,000-node searches seen in Step 2 (likely related: the partner
+      is predicted frozen in a small kitchen)
 - [ ] Choose the fix (options: tie-break or convention, better partner model, joint
       planning, task allocation, stuck detection) and justify it with course concepts
 - [ ] Implement it and confirm the deadlock is gone
@@ -82,7 +106,7 @@ the same tile in front of the pot, collide, and repeat forever.
 **Failure B: Dish never collected in Forced Coordination.** `choose_subtask` counts a dish
 lying on a counter as "taken", so the chef who can reach the pots never picks it up.
 
-- [ ] Agree the rule change with Feride (it is in her code)
+- [ ] Agree the rule change with Feride (it is in her code; the `dish_taken` check)
 - [ ] Confirm soups are delivered in Forced Coordination
 
 **Done when:** both layouts deliver soups with two search agents.
@@ -122,6 +146,11 @@ To decide together:
 | 2026-11-14 | `SearchAgent` receives objects (search function, partner model), not names | Flexible; any partner model can be injected |
 | 2026-11-14 | Search failure or empty plan → STAY | Safe; the agent replans next step |
 | 2026-11-14 | Every step returns the same 5-key `step_info` | Lets Step 4 read metrics without special cases |
+| 2026-11-14 | `reset()` only clears the partner model | It is the agent's only per-game memory |
+| 2026-11-14 | Separate algorithm per chef (`--algo0`, `--algo1`) | Mixed teams are needed to find the best partner algorithm |
+| 2026-11-14 | `--team` option with LLM teams stubbed | `play_agents.py` becomes the single entry point; Feride adds `search+llm` |
+| 2026-11-14 | Only `search_agent.py` + `play_agents.py` go to `main` | Deliverable code only; sandboxes are learning references |
+| 2026-11-14 | Step 3 starts with the deadlock (A); dish rule (B) agreed with Feride first | A is on our side; B is in Feride's code |
 | | | |
 
 ## Notes
