@@ -215,7 +215,7 @@ GIF saved: results/game.gif
 | Command | Score | What happens |
 |---|---|---|
 | `--partner stay` | 20 | One soup at step 36, then **deadlock** from step 40: both chefs try to enter the single tile in front of the pot every step, collide and repeat |
-| `--partner recognize` | **100** | 5 soups (steps 36, 72, 105, 141, 174), no stuck period; slower (about 5,000+ more nodes per soup) |
+| `--partner recognize` | **100** | 5 soups (steps 36, 72, 105, 141, 174), no stuck period; more search (181,787 nodes vs 51,725), so a run takes longer |
 | `--partner recognize --convention` | 80 | 4 soups, then stuck from step 143 (inconsistent predictions) |
 
 - Some steps show a search using the whole 5,000-node budget and then staying still (a failed
