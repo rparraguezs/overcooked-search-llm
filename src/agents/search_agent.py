@@ -8,7 +8,7 @@ Inherited from overcooked_ai_py.agents.agent.Agent (do not rewrite these):
 """
 
 from overcooked_ai_py.agents.agent import Agent
-from overcooked_ai_py.mdp.actions import Action
+from overcooked_ai_py.mdp.actions import Action, Direction
 import time
 
 from src.agents.search import choose_subtask
@@ -17,18 +17,48 @@ from src.agents.search import choose_subtask
 class SearchAgent(Agent):
     """One chef that picks a job and plans its moves with a search algorithm."""
 
-    def __init__(self, search, partner_model, max_nodes=5000, depth_limit=25):
+    def __init__(self, search, partner_model, max_nodes=5000, depth_limit=25, use_convention=False):
         # Settings that stay fixed for the whole game.
         self.search = search                  # a search function, e.g. astar_search
         self.partner_model = partner_model    # its own partner-model object, e.g. StayPartner()
         self.max_nodes = max_nodes            # node budget per search
         self.depth_limit = depth_limit        # maximum plan depth per search
+        self.use_convention = use_convention  # "lowest index wins ties" (AIMA 18.1.4), see below
         super().__init__()   # last: the base class calls self.reset(), which may use the above
 
     def reset(self):
         """Called between episodes. Clear anything that belongs to one game only."""
         self.partner_model.reset()
-        pass
+
+    # ---- Convention: lowest index wins ties (Step 3) -----------------------------------------
+    # AIMA 4th ed., Section 18.1.4: a convention is "any constraint on the selection of joint
+    # plans". Ours: when both chefs would move into the same tile, or swap places, chef 0 goes
+    # and chef 1 yields. Each chef applies the same rule inside its own search, so both imagine
+    # the same outcome of a conflict.
+
+    def _destination(self, position, move):
+        """Tile a chef ends on after `move` (walls, counters and non-moves leave it in place)."""
+        if move in Direction.ALL_DIRECTIONS:
+            nxt = (position[0] + move[0], position[1] + move[1])
+            if nxt in self._floor():
+                return nxt
+        return position
+
+    def _floor(self):
+        """Walkable tiles of the current kitchen (cached per kitchen)."""
+        if getattr(self, "_floor_mdp", None) is not self.mdp:
+            self._floor_tiles = set(self.mdp.get_valid_player_positions())
+            self._floor_mdp = self.mdp
+        return self._floor_tiles
+
+    def _conflict(self, s, other, my_move, partner_move):
+        """True if our move and the partner's move would collide (same tile or swapping)."""
+        mine, theirs = s.players[self.agent_index].position, s.players[other].position
+        my_dest, their_dest = self._destination(mine, my_move), self._destination(theirs, partner_move)
+        moving = my_dest != mine or their_dest != theirs
+        same_tile = my_dest == their_dest and moving
+        swap = my_dest == theirs and their_dest == mine and my_dest != mine
+        return same_tile or swap
 
     def action(self, state):
         """Called by the game every time step.
@@ -61,8 +91,14 @@ class SearchAgent(Agent):
             partner_move = self.partner_model.predict(s, other, depth)
 
             for my_move in Action.ALL_ACTIONS:
+                their_move = partner_move
+                if self.use_convention and self._conflict(s, other, my_move, partner_move):
+                    if self.agent_index == 1:
+                        continue              # chef 1 may not take a contested tile: skip this move
+                    their_move = Action.STAY  # chef 0 wins the tie: the partner yields
+
                 # Joint action = (chef 0's move, chef 1's move); our move goes in our own slot.
-                joint = (my_move, partner_move) if self.agent_index == 0 else (partner_move, my_move)
+                joint = (my_move, their_move) if self.agent_index == 0 else (their_move, my_move)
 
                 # Simulate one step from s. This does not change the real game.
                 next_state, info = self.mdp.get_state_transition(s, joint)
