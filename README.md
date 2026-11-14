@@ -18,10 +18,13 @@ game. The project's own logic (search agents, LLM partner, experiments) is still
 | `requirements.txt` | Pinned Overcooked-AI commit plus our dependencies | ✅ |
 | `scripts/smoke_test.py` | Checks the install, both layouts and the simulator used by search | ✅ |
 | `scripts/watch_episode.py` | Plays one episode and saves it as a GIF (graphics) | ✅ Uses random agents for now |
-| `src/agents/`, `src/llm/` | Python packages where our code goes | 📁 Empty, ready for code |
+| `src/agents/search.py` | Search algorithms (BFS, DLS, IDS, A*, greedy), partner models, jobs, `choose_subtask` (Feride) | ✅ |
+| `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface (Roberto) | ✅ |
+| `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`; LLM teams pending |
+| `src/llm/` | LLM partner agent (Feride) | 🔨 In progress |
 | `experiments/`, `results/` | Experiment scripts and their outputs (outputs are git-ignored) | 📁 Empty |
 | `.env.example` | Template for each person's OpenAI key | ✅ |
-| Search agents, partner model, LLM partner, experiment runner, metrics | The project itself | 🔨 To build |
+| Coordination fixes, experiment runner, metrics | Remaining project pieces | 🔨 To build |
 
 ## Setup (level 0)
 
@@ -160,6 +163,59 @@ Both players are currently `RandomAgent`s, so expect a score of 0 and chefs wand
 around. To watch our own agents, edit `build_team()` in `scripts/watch_episode.py`. GIFs land
 in `results/`, which git ignores.
 
+### Play a game: `scripts/play_agents.py`
+
+Plays **one full game between two agents** with our `SearchAgent`, prints every time step
+and can save a GIF. It is the project's entry point for playing; the LLM teams will be added
+here when the LLM agent is ready.
+
+```bash
+python scripts/play_agents.py                                          # Cramped Room, A* + A*, 200 steps
+python scripts/play_agents.py --layout forced_coordination --algo1 bfs  # mixed team
+python scripts/play_agents.py --partner continue --horizon 300 --gif results/game.gif
+```
+
+| Option | Values | Default | Meaning |
+|---|---|---|---|
+| `--layout` | `cramped_room`, `forced_coordination` | `cramped_room` | Kitchen to play in |
+| `--team` | `search+search`, `search+llm`, `llm+llm` | `search+search` | Who plays. LLM teams stop with "not available yet" until the LLM agent exists |
+| `--algo0`, `--algo1` | `bfs`, `dls`, `ids`, `astar`, `greedy` | `astar` | Search algorithm of chef 0 / chef 1 (ignored for an LLM chef) |
+| `--partner` | `stay`, `continue` | `stay` | How each search agent predicts the other chef inside its search |
+| `--llm-model` | model name | `OPENAI_MODEL` in `.env` | LLM model, for LLM teams only |
+| `--horizon` | number | `200` | Time steps to play |
+| `--gif` | file path | none (no GIF) | Save the game as an animated GIF |
+
+How it works (`main()` runs these in order):
+
+| Function | What it does |
+|---|---|
+| `parse_args` | Reads the options above |
+| `build_team` | `search+search`: two `SearchAgent`s, each with its own algorithm and its **own** partner-model object (`PARTNER_MODELS[name]()`), so their memories never mix. Returns an `AgentPair` (first agent = chef 0) |
+| `play` | Builds the kitchen (`OvercookedGridworld.from_layout_name`) and the game (`OvercookedEnv.from_mdp(horizon)`), then `env.get_rollouts(team, num_games=1)`. **Overcooked runs the loop**: it gives each agent its index and the kitchen, calls `reset()`, then calls both agents' `action(state)` every step |
+| `print_summary` | One line per step from the trajectories: each chef's type, action (`Action.to_char`: ↑ ↓ → ← stay interact) and nodes expanded (from `step_info`), plus the running score |
+| `save_gif` | Draws every state with Overcooked's `StateVisualizer` (headless pygame) and saves the GIF |
+
+Example output:
+
+```
+Step   0 | Chef 0 (search) action: ↑, 8 nodes | Chef 1 (search) action: →, 4 nodes | Score so far: 0
+...
+Step  36 | Chef 0 (search) action: ↑, 5 nodes | Chef 1 (search) action: interact, 2 nodes | Score so far: 20
+...
+Final team score: 20
+GIF saved: results/game.gif
+```
+
+**Current behavior (2026-11-14), known issues being fixed:**
+
+- Cramped Room (A* + A*, `stay`, 200 steps): **20 points**. One soup is delivered at step 36;
+  from step 40 both chefs try to enter the single tile in front of the pot every step, collide
+  and repeat forever (**deadlock**).
+- Some steps show a search using the whole 5,000-node budget and then staying still (a failed
+  search).
+- Forced Coordination: **0 points**. Handoffs work, but the job rules never send the chef at
+  the pots to pick up a dish left on the counter.
+
 ### Optional: official verification
 
 The official README verifies an installation by running the library's unit tests from a
@@ -181,7 +237,9 @@ For a guided tour of the API, see the official
 ```
 scripts/smoke_test.py   environment check (run this first)
 scripts/watch_episode.py  play one episode and save it as a GIF
-src/agents/             search agents (BFS, depth-limited, A*, greedy best-first)
+scripts/play_agents.py  play one game between two agents (step log + optional GIF)
+src/agents/search.py    search algorithms, partner models, jobs (choose_subtask)
+src/agents/search_agent.py  SearchAgent: Overcooked Agent built on the search code
 src/llm/                LLM partner: state-to-text, prompts, OpenAI calls
 experiments/            scripts that run pairings and layouts
 results/                experiment outputs (ignored by git)
