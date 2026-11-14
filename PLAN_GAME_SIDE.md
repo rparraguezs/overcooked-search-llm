@@ -124,7 +124,17 @@ the same tile in front of the pot, collide, and repeat forever.
   while chef 1 predicts chef 0 is going first and yields. Two causes:
   1. Goal-test loophole in `job_put_onion_in_pot` (Feride's code): credits the partner's onion.
   2. Inconsistent predictions: each chef predicts the other goes first.
-- [ ] Decide how to close the goal-test loophole (agree with Feride) and re-test
+- [x] Goal-test loophole closed locally: `SearchAgent._own_goal` (only our own onion counts);
+      to discuss with Feride whether it moves into `search.py`
+- [x] Conflict definition fixed: the convention applies only when BOTH chefs move
+- [x] Re-test (Cramped Room, A* + A*, 200 steps): **recognize = 100 points (5 soups), no stuck
+      period** (deadlock solved); recognize + convention = 80 (stuck from step 143:
+      inconsistent predictions when a chef stands still); stay = 20. Search effort rose with
+      recognition (181,787 nodes, 36 failed searches). Details in README "Conflict Resolution
+      Design". Forced Coordination still 0 (dish rule).
+- [ ] Improve plan recognition's candidate targets with pot status (empty hands -> pot only
+      if full and idle), then decide whether to keep the convention
+- [ ] Analyze the higher search effort with plan recognition
 - [ ] Choose the fix (options: tie-break or convention, better partner model, joint
       planning, task allocation, stuck detection) and justify it with course concepts
 - [ ] Implement it and confirm the deadlock is gone
@@ -177,6 +187,8 @@ To decide together:
 | 2026-11-14 | `--team` option with LLM teams stubbed | `play_agents.py` becomes the single entry point; Feride adds `search+llm` |
 | 2026-11-14 | Only `search_agent.py` + `play_agents.py` go to `main` | Deliverable code only; sandboxes are learning references |
 | 2026-11-14 | Step 3 starts with the deadlock (A); dish rule (B) agreed with Feride first | A is on our side; B is in Feride's code |
+| 2026-11-14 | Conflict resolution: plan recognition + joint actions + convention "lowest index wins ties" | AIMA 18.1.3–18.1.4; recognition also works with the LLM partner |
+| 2026-11-14 | Stricter `put_onion_in_pot` goal test kept in our code for now | Avoid editing Feride's file before agreeing; document and discuss |
 | | | |
 
 ## Notes
