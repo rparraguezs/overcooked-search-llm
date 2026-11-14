@@ -83,12 +83,16 @@ class SearchAgent(Agent):
         return self._floor_tiles
 
     def _conflict(self, s, other, my_move, partner_move):
-        """True if our move and the partner's move would collide (same tile or swapping)."""
+        """True if BOTH chefs try to move and would collide: into the same tile, or swapping.
+
+        A chef that stays on its tile keeps it: if the other one walks into it, Overcooked just
+        blocks the walker. That is not a tie, so the convention does not apply.
+        """
         mine, theirs = s.players[self.agent_index].position, s.players[other].position
         my_dest, their_dest = self._destination(mine, my_move), self._destination(theirs, partner_move)
-        moving = my_dest != mine or their_dest != theirs
-        same_tile = my_dest == their_dest and moving
-        swap = my_dest == theirs and their_dest == mine and my_dest != mine
+        both_moving = my_dest != mine and their_dest != theirs
+        same_tile = both_moving and my_dest == their_dest
+        swap = both_moving and my_dest == theirs and their_dest == mine
         return same_tile or swap
 
     def action(self, state):
