@@ -36,6 +36,10 @@ to import. We therefore install from a pinned commit of the
 [official repository](https://github.com/HumanCompatibleAI/overcooked_ai), using `uv` as the
 official README recommends.
 
+**Received the project as a zip?** Unzip it, open a terminal inside the
+`overcooked-search-llm` folder, and follow the steps below **skipping `git clone` and `cd`**
+(start from `uv python install 3.10`, or from `conda create` in Option B).
+
 ### Option A: uv (recommended)
 
 Project repository: **https://github.com/rparraguezs/overcooked-search-llm** (private; ask
