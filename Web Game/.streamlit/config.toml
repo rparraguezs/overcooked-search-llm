@@ -1,0 +1,10 @@
+[theme]
+base = "light"
+font = "serif"
+primaryColor = "#1f3a5f"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f4f1"
+textColor = "#1a1a1a"
+
+[client]
+toolbarMode = "minimal"   # hides the "Deploy" menu
