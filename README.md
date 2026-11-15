@@ -10,7 +10,7 @@ uninformed and informed search strategies as the LLM's partner on two layouts:
 ## What's included
 
 This repository is the **level-0 foundation**: a verified environment and tools to see the
-game. The project's own logic (search agents, LLM partner, experiments) is still to be built.
+game. The search agents and LLM partner have been done but experiments are still to be built.
 
 | Item | What it gives you | Status |
 |---|---|---|
@@ -21,9 +21,9 @@ game. The project's own logic (search agents, LLM partner, experiments) is still
 | `src/agents/search.py` | Search algorithms (BFS, DLS, IDS, A*, greedy), partner models, jobs, `choose_subtask` (Feride) | ✅ |
 | `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal check (IS-GOAL); corrected dish rule (Roberto) | ✅ |
 | `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4), using held item and pot status, with ambiguity handling (Roberto) | ✅ |
-| `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`; LLM teams pending |
+| `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`, `search+llm`, `llm+llm` |
 | `scripts/explain_options.py` | Explains every option of `play_agents.py`: values, defaults, examples, AIMA concepts | ✅ |
-| `src/llm/` | LLM partner agent (Feride) | 🔨 In progress |
+| `src/llm/llm_partner.py` | `LLMPartner`: kitchen as text (`mdp.state_string`) → GPT → one of the six actions; invalid answers played as `stay`; a repeated situation reuses its saved answer | ✅ Tested with a simulated GPT |
 | `experiments/`, `results/` | Experiment scripts and their outputs (outputs are git-ignored) | 📁 Empty |
 | `.env.example` | Template for each person's OpenAI key | ✅ |
 | Coordination fixes, experiment runner, metrics | Remaining project pieces | 🔨 To build |
@@ -168,8 +168,7 @@ in `results/`, which git ignores.
 ### Play a game: `scripts/play_agents.py`
 
 Plays **one full game between two agents** with our `SearchAgent`, prints every time step
-and can save a GIF. It is the project's entry point for playing; the LLM teams will be added
-here when the LLM agent is ready.
+and can save a GIF. It is the project's entry point for playing; it also plays the LLM teams (`search+llm`, `llm+llm`).
 
 ```bash
 python scripts/play_agents.py                                          # Cramped Room, A* + A*, 200 steps
@@ -182,7 +181,7 @@ python scripts/play_agents.py --partner recognize --convention
 | Option | Values | Default | Meaning |
 |---|---|---|---|
 | `--layout` | `cramped_room`, `forced_coordination` | `cramped_room` | Kitchen to play in |
-| `--team` | `search+search`, `search+llm`, `llm+llm` | `search+search` | Who plays. LLM teams stop with "not available yet" until the LLM agent exists |
+| `--team` | `search+search`, `search+llm`, `llm+llm` | `search+search` | Who plays. `search+llm`: chef 0 = search agent, chef 1 = LLM. `llm+llm`: two LLM chefs. LLM teams need `.env` (see API key) |
 | `--algo0`, `--algo1` | `bfs`, `dls`, `ids`, `astar`, `greedy` | `astar` | Search algorithm of chef 0 / chef 1 (ignored for an LLM chef) |
 | `--partner` | `stay`, `continue`, `recognize` | `stay` | How each search agent predicts the other chef inside its search. `recognize` = plan recognition (see [Conflict Resolution Design](#conflict-resolution-design)) |
 | `--convention` | flag | off | Apply the convention "lowest index wins ties" inside each search |
@@ -233,6 +232,16 @@ Forced Coordination, A* + A*, 200 steps: **100 points** (5 soups, at steps 46, 9
 190) with **every** partner model, after the dish-rule fix. The chefs are separated by a
 counter and can never block each other, so the partner model makes no difference there.
 
+**All five algorithms** (Cramped Room, `recognize`, 200 steps, same algorithm for both chefs):
+
+| Algorithm | Score | What happens |
+|---|---|---|
+| bfs | 120 | 6 soups |
+| astar | 120 | 6 soups |
+| dls | 0 | Deadlock from step 1: both chefs wait |
+| ids | 0 | Livelock from step 32: `deliver` and `get_onion` keep trying to swap tiles; `--convention` does not fix it |
+| greedy | 0 | Same livelock from step 31 |	 
+
 Details, causes and AIMA references: [Conflict Resolution Design](#conflict-resolution-design).
 
 ### Optional: official verification
@@ -261,7 +270,7 @@ scripts/explain_options.py  explains every option of play_agents.py
 src/agents/search.py    search algorithms, partner models, jobs (choose_subtask)
 src/agents/search_agent.py  SearchAgent: Overcooked Agent built on the search code
 src/agents/partner_models.py  PlanRecognitionPartner (plan recognition, AIMA 18.1.4)
-src/llm/                LLM partner: state-to-text, prompts, OpenAI calls
+src/llm/                LLM partner: state-to-text, prompt, OpenAI call
 experiments/            scripts that run pairings and layouts
 results/                experiment outputs (ignored by git)
 ```
@@ -276,7 +285,7 @@ application uses an SDK without changing the system behind it.
 |---|---|---|
 | The game: rules, layouts, simulator | `overcooked_ai_py` (installed in `.venv`) | Nobody, read-only |
 | Search agents | `src/agents/` | Us |
-| LLM partner | `src/llm/` | Us |
+| LLM partner | `src/llm/llm_partner.py` | Us |
 | Experiment runs and results | `experiments/`, `results/` | Us |
 
 ### The plug-in point: the `Agent` interface
@@ -628,7 +637,10 @@ affect Cramped Room (same scores as above).
   remove it from `play_agents.py`.
 - Discuss with the owner of `search.py` whether the stricter `put_onion_in_pot` goal check
   moves into `search.py`.
-- Compare the other search algorithms (BFS, DLS, IDS, Greedy) with this design (Step 4).
+- ~~Compare the other search algorithms (BFS, DLS, IDS, Greedy) with this design (Step 4).~~  Done for Cramped Room: see the five-algorithm results under [Play a game](#play-a-game-scriptsplay_agentspy).
+- Compare the five algorithms on Forced Coordination.
+- Fix or report the DLS deadlock and the IDS/greedy swap livelock in Cramped Room (`--convention` does not resolve them).
+- LLM partner: a repeated situation reuses GPT's earlier answer, so the chef can get stuck when that answer has no effect. Planned fix: tell GPT when its last action changed nothing.
 - Measure whether the full 36 joint actions per step are ever needed.
 
 ## State Representation
