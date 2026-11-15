@@ -1,5 +1,4 @@
 # Play one Overcooked-AI game with two agents and report the result
-# Teams: search+search, search+llm (chef 1 = LLM), llm+llm. The LLM partner (LLMPartner) is defined here. it calls GPT only for the LLM teams
 # Usage
 #   python scripts/play_agents.py
 #   python scripts/play_agents.py --layout forced_coordination --algo0 astar --algo1 bfs
@@ -10,71 +9,20 @@ import argparse
 import os
 import sys
 from pathlib import Path
-from dotenv import load_dotenv
-from openai import OpenAI
-from overcooked_ai_py.agents.agent import Agent, AgentPair
-from overcooked_ai_py.mdp.actions import Action, Direction
+from overcooked_ai_py.agents.agent import AgentPair
+from overcooked_ai_py.mdp.actions import Action
 from overcooked_ai_py.mdp.overcooked_env import OvercookedEnv
 from overcooked_ai_py.mdp.overcooked_mdp import OvercookedGridworld
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.agents.search import ALGORITHMS, PARTNER_MODELS
 from src.agents.search_agent import SearchAgent
 from src.agents.partner_models import PlanRecognitionPartner
-
+from src.llm.llm_partner import LLMPartner
 
 LAYOUTS = ["cramped_room", "forced_coordination"]
 TEAMS = ["search+search", "search+llm", "llm+llm"]
 ALGORITHM_NAMES = ["bfs", "dls", "ids", "astar", "greedy"]
 PARTNER_MODEL_NAMES = ["stay", "continue", "recognize"]
-
-#LLM partner: state -> text prompt -> GPT -> action
-
-#LLM actions
-LLM_ACTIONS = {"up": Direction.NORTH, "down": Direction.SOUTH, "left": Direction.WEST,
-               "right": Direction.EAST, "stay": Action.STAY, "interact": Action.INTERACT}
-
-#Game rules sent to GPT before every question
-LLM_RULES = """You are a chef in Overcooked, playing with a partner. Goal: deliver as many onion
-soups as possible. Put 3 onions in a pot (P), interact with the pot to start cooking, wait until
-the soup is ready, pick it up with a dish (D), and bring it to the serving window (S)
-Map: X counter, O onion pile, ↑0 / ↑1 = chef 0 / chef 1 and the way they face.
-A move goes one tile if it is floor, otherwise it only turns you. "interact" uses the tile
-you face. You hold one item at a time. Two chefs cannot share a tile.
-Answer with one word: up, down, left, right, stay or interact."""
-
-# A chef that asks GPT for its action. Key and model come from .env
-# Each step: the kitchen as text (mdp.state_string) + who it is + what each chef holds
-# GPT is called only for a situation not seen before in this game. otherwise the saved answer is reused
-# An answer that is not one of the six actions is played as stay and marked invalid
-class LLMPartner(Agent):
-
-    def __init__(self, model=None):
-        super().__init__()
-        load_dotenv()
-        self.model = model or os.environ["OPENAI_MODEL"]
-        self.client = OpenAI()
-        self.answers = {}
-
-    def reset(self):
-        super().reset()
-        self.answers = {}
-
-    def action(self, state):
-        held = [p.held_object.name if p.held_object else "nothing" for p in state.players]
-        prompt = (f"{self.mdp.state_string(state)}\n"
-                  f"You are chef {self.agent_index}. Chef 0 holds {held[0]}, chef 1 holds {held[1]}.\n"
-                  f"Your next action?")
-        tokens = 0
-        if prompt not in self.answers:
-            response = self.client.chat.completions.create(
-                model=self.model, temperature=0,
-                messages=[{"role": "system", "content": LLM_RULES},
-                          {"role": "user", "content": prompt}])
-            self.answers[prompt] = response.choices[0].message.content.strip().strip('."').lower()
-            tokens = response.usage.total_tokens
-        word = self.answers[prompt]
-        info = {"tokens": tokens, "invalid": word not in LLM_ACTIONS}
-        return LLM_ACTIONS.get(word, Action.STAY), info
 
 
 #Playing a game 
