@@ -209,7 +209,7 @@ ALGORITHMS = {
 
 
 #Planning partner moves
-# A partner predicts other chef's move in search
+#A partner predicts other chef's move in search
 
 class StayPartner:
 
@@ -275,7 +275,7 @@ def walkable_area(kitchen, start_tile):
 def is_usable(tile, area):
     return any((tile[0] + dx, tile[1] + dy) in area for dx, dy in NEIGHBOR_STEPS)
 
-# onion, dish, soup or None for empty hands
+#Onion, dish, soup or None for empty hands
 def held_item(player):
     return player.held_object.name if player.held_object is not None else None
 
@@ -338,7 +338,6 @@ def job_put_onion_in_pot(root, kitchen, our_chef, pots):
                       lambda s, r: held_item(s.players[our_chef]) is None and total(s) > start_total,
                       distance_heuristic(our_chef, pots))
 
-
 def job_start_cooking(root, kitchen, our_chef, pots):
     pot_locations = kitchen.get_pot_locations()
  
@@ -366,18 +365,15 @@ def job_place_on_counter(root, our_chef, counters):
                       lambda s, r: held_item(s.players[our_chef]) is None and n_items(s) > start_n,
                       distance_heuristic(our_chef, counters))
  
- 
 def job_wait_by(our_chef, pots):
     pots = frozenset(pots)
     base = distance_heuristic(our_chef, pots)
     return NextAction("wait_by_pot", pots,
                       lambda s, r: front_tile(s.players[our_chef]) in pots,
                       lambda s: max(0, base(s) - 1))
- 
 
 def job_wait():
     return NextAction("wait", frozenset(), lambda s, r: True, lambda s: 0)
- 
  
 def job_idle(state, kitchen, our_chef, my_region):
     busy = set(kitchen.get_pot_locations()) | set(kitchen.get_serving_locations())
@@ -389,7 +385,6 @@ def job_idle(state, kitchen, our_chef, my_region):
                       lambda s, r: s.players[our_chef].position in free,
                       lambda s: 0 if s.players[our_chef].position in free else 1)
  
- 
 def job_blocked(state, kitchen, our_chef, task):
     if not task.targets:
         return False
@@ -397,13 +392,9 @@ def job_blocked(state, kitchen, our_chef, task):
     region = walkable_area(kitchen, state.players[our_chef].position)
     access = {t for t in region if any(is_usable(target, {t}) for target in task.targets)}
     return bool(access) and access <= {partner_position}
- 
- 
-# FIX (whole function): correct walkable_area calls, Overcooked's real location methods,
-# reachable = "usable from my area", computed handoff counters, lowercase names,
-# `state` instead of the undefined `root`, and the right rule for each held item.
+  
 def choose_subtask(state, kitchen, our_chef):
-    # Pick our chef's next job. Rules are checked in order; the first that applies wins.
+    #Pick our chef's next job. Rules are checked in order. the first that applies wins.
     partner_chef = 1 - our_chef
  
     our_player, partner_player = state.players[our_chef], state.players[partner_chef]
@@ -416,16 +407,16 @@ def choose_subtask(state, kitchen, our_chef):
         # the tiles our chef can use from its own area
         return {t for t in tiles if is_usable(t, my_region)}
  
-    # What is in the kitchen right now
+    #What is in the kitchen right now
     pots = {p: pot_state(state, p) for p in kitchen.get_pot_locations()}
     counters = set(kitchen.get_counter_locations())
     counter_items = {pos: obj.name for pos, obj in state.objects.items() if pos in counters}
     empty_counters = reachable(c for c in counters if c not in state.objects)
  
-    # Handoff counters: empty counters both chefs can use
+    #Handoff counters. empty counters both chefs can use
     handoff = set() if same_area else {c for c in empty_counters if is_usable(c, partner_region)}
  
-    # Where our chef can get things
+    #Where our chef can get things
     my_pots = reachable(pots)
     onion_sources = reachable(kitchen.get_onion_dispenser_locations()) | \
         reachable(p for p, n in counter_items.items() if n == "onion")
@@ -510,7 +501,7 @@ def main():
         if task.name == "wait":
             continue
  
-        # Our chef tries its 6 moves, the partner stands still, Overcooked gives the next state
+        #Our chef tries its 6 moves, the partner stands still, Overcooked gives the next state
         def successors(s, our_chef=our_chef):
             for a in Action.ALL_ACTIONS:
                 joint = (a, Action.STAY) if our_chef == 0 else (Action.STAY, a)
@@ -522,9 +513,8 @@ def main():
             result = search(state, successors, task.is_goal, heuristic=task.heuristic,
                             max_nodes=args.max_nodes, depthLimit=args.depth_limit)
             ms = (time.perf_counter() - start_time) * 1000
-            print(f"  {name:6s} found={str(result.found):5s} moves={len(result.plan or []):2d} "
-                  f"nodes={result.nodeExpanded:5d} time={ms:7.1f} ms")
- 
+            print(f"  {name}: found={result.found}, moves={len(result.plan or [])}, "
+                  f"nodes={result.nodeExpanded}, time={ms:.1f} ms")
  
 if __name__ == "__main__":
     main()
