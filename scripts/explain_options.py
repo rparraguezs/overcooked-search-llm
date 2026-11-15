@@ -31,9 +31,9 @@ OPTIONS = {
     "team": {
         "summary": "Who plays in the two chef slots.",
         "values": {
-            "search+search": "Two SearchAgents (the only team available now).",
-            "search+llm": "Chef 0 is a SearchAgent, chef 1 is the LLM agent (not available yet).",
-            "llm+llm": "Two LLM agents (not available yet).",
+                "search+search": "Two SearchAgents.",
+	            "search+llm": "Chef 0 is a SearchAgent, chef 1 is the LLM partner ",
+	            "llm+llm": "Two LLM partners ",
         },
         "default": "search+search",
         "example": "python scripts/play_agents.py --team search+search",
@@ -93,7 +93,7 @@ OPTIONS = {
         "values": {"<model name>": "For example gpt-4o. Ignored for search+search."},
         "default": "OPENAI_MODEL from the .env file",
         "example": "python scripts/play_agents.py --team search+llm --llm-model gpt-4o",
-        "theory": "Not used until the LLM agent exists.",
+        "theory": "The LLM partner is a simple reflex agent: state in, action out (AIMA 2.4.2).",
     },
     "horizon": {
         "summary": "How many time steps the game lasts.",

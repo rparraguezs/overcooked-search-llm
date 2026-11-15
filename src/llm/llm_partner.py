@@ -1,6 +1,6 @@
-# The LLM partner: an Overcooked chef whose moves are chosen by GPT
-# state -> text prompt -> GPT -> action
-# Used by scripts/play_agents.py for the teams search+llm and llm+llm
+#The LLM partner: an Overcooked chef whose moves are chosen by GPT
+#state -> text prompt -> GPT -> action
+#Used by scripts/play_agents.py for the teams search+llm and llm+llm
 
 import os
 from dotenv import load_dotenv
@@ -22,9 +22,9 @@ you face. You hold one item at a time. Two chefs cannot share a tile.
 Answer with one word: up, down, left, right, stay or interact."""
 
 #A chef that asks GPT for its action.# A chef that asks GPT for its action. Key and model are read from .env (a placeholder key is enough for the fake-GPT test)
-# Each step: the kitchen as text (mdp.state_string) + who it is + what each chef holds
-# GPT is called only for a situation not seen before in this game. otherwise the saved answer is reused
-# An answer that is not one of the six actions is played as stay and marked invalid
+#Each step: the kitchen as text (mdp.state_string) + who it is + what each chef holds
+#GPT is called only for a situation not seen before in this game. otherwise the saved answer is reused
+#An answer that is not one of the six actions is played as stay and marked invalid
 class LLMPartner(Agent):
 
     def __init__(self, model=None):

@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from collections import deque
 from overcooked_ai_py.mdp.actions import Action, Direction 
 from typing import Callable
@@ -10,7 +10,7 @@ MAX_INGREDIENTS = 3
 
 NEIGHBOR_STEPS = [(0, 1), (0, -1), (1, 0), (-1, 0)]
 
-# Two states that differ in the timestep count as the same search node
+#Two states that differ in the timestep count as the same search node
 class StateKey:
 
     __slots__ = ("state", "_hash")
@@ -271,7 +271,7 @@ def walkable_area(kitchen, start_tile):
     return visited
 
 
-#Returns true if the chef standing in area can face anduse tile
+#Returns true if the chef standing in area can face and use tile
 def is_usable(tile, area):
     return any((tile[0] + dx, tile[1] + dy) in area for dx, dy in NEIGHBOR_STEPS)
 
@@ -318,14 +318,14 @@ def distance_heuristic(our_chef, targets):
         return min(manhattan_distance(position, tile) for tile in targets)
     return h
 
-# Done when our chef holds item "onion", "dish" or "soup"
+#Done when our chef holds item "onion", "dish" or "soup"
 def job_pickup(our_chef, item, sources):
     return NextAction(f"get_{item}", frozenset(sources),
                       lambda s, r: held_item(s.players[our_chef]) == item,
                       distance_heuristic(our_chef, sources))
 
-# Done when our hands are empty and the pots hold more onions than at the start
-# Dropping the onion on a counter doesn't count
+#Done when our hands are empty and the pots hold more onions than at the start
+#Dropping the onion on a counter doesn't count
 def job_put_onion_in_pot(root, kitchen, our_chef, pots):
 
     pot_locations = kitchen.get_pot_locations()
@@ -431,7 +431,7 @@ def choose_subtask(state, kitchen, our_chef):
  
     held = held_item(our_player)
  
-    # Empty hands. start a full pot, else get a dish for a cooking soup, else get an onion
+    #Empty hands. start a full pot, else get a dish for a cooking soup, else get an onion
     if held is None:
         full_idle = {p for p in my_pots if pots[p][1] == "full_idle"}
         if full_idle:
@@ -442,7 +442,7 @@ def choose_subtask(state, kitchen, our_chef):
             return job_pickup(our_chef, "onion", onion_sources)
         return job_idle(state, kitchen, our_chef, my_region)
  
-    # Holding an onion. into a pot that needs one, else hand it over or put it down
+    #Holding an onion. into a pot that needs one, else hand it over or put it down
     if held == "onion":
         needy = {p for p in my_pots if pots[p][1] in ("empty", "filling")}
         if needy:
@@ -453,7 +453,7 @@ def choose_subtask(state, kitchen, our_chef):
             return job_place_on_counter(state, our_chef, empty_counters)
         return job_idle(state, kitchen, our_chef, my_region)
  
-    # Holding a dish. pick up a ready soup, else wait by the cooking pot, else hand it over
+    #Holding a dish. pick up a ready soup, else wait by the cooking pot, else hand it over
     if held == "dish":
         ready = {p for p in my_pots if pots[p][1] == "ready"}
         if ready:
@@ -465,7 +465,7 @@ def choose_subtask(state, kitchen, our_chef):
             return job_place_on_counter(state, our_chef, handoff)
         return job_idle(state, kitchen, our_chef, my_region)
  
-    # Holding a soup. deliver it, else hand it over
+    #Holding a soup. deliver it, else hand it over
     if held == "soup":
         if serving:
             return job_deliver(our_chef, serving)

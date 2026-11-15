@@ -21,7 +21,7 @@ game. The search agents and LLM partner have been done but experiments are still
 | `src/agents/search.py` | Search algorithms (BFS, DLS, IDS, A*, greedy), partner models, jobs, `choose_subtask` (Feride) | ✅ |
 | `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal check (IS-GOAL); corrected dish rule (Roberto) | ✅ |
 | `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4), using held item and pot status, with ambiguity handling (Roberto) | ✅ |
-| `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`, `search+llm`, `llm+llm` |
+| `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`; `search+llm` and `llm+llm` tested with a simulated GPT |
 | `scripts/explain_options.py` | Explains every option of `play_agents.py`: values, defaults, examples, AIMA concepts | ✅ |
 | `src/llm/llm_partner.py` | `LLMPartner`: kitchen as text (`mdp.state_string`) → GPT → one of the six actions; invalid answers played as `stay`; a repeated situation reuses its saved answer | ✅ Tested with a simulated GPT |
 | `experiments/`, `results/` | Experiment scripts and their outputs (outputs are git-ignored) | 📁 Empty |
