@@ -24,7 +24,8 @@ ROLES = {
            "take items your partner leaves on the counter.",
         1: "You can reach the onions (O) and dishes (D) but NOT the pots. Your job: take an onion "
            "from the onion pile (O), place it on the middle counter (X) for your partner, and repeat. "
-           "Never pick up items from the middle counter: they are for your partner. "
+           "Placing your onion ON the middle counter is your main job. "
+           "Only picking items UP from the middle counter is forbidden. "
            "When a soup is cooking, bring a dish to the middle counter."},
     "cramped_room": {0: "Both chefs can reach everything.", 1: "Both chefs can reach everything."},
 }
@@ -40,6 +41,29 @@ You can place the item you hold on a counter (X) with interact, and pick up item
 from counters. Use counters to pass items to your partner.
 Use your recent actions: if an action had no effect, do something different.
 Answer with one word: up, down, left, right, stay or interact."""
+
+
+TILE_NAMES = {"X": "counter (X)", "P": "pot (P)", "O": "onion pile (O)", "D": "dish pile (D)",
+              "S": "serving window (S)", " ": "floor"}
+
+
+def _facing_text(mdp, state, me):
+    """'You are facing: <tile> (<what is on it, or empty>).' for the tile in front of chef `me`."""
+    player = state.players[me]
+    pos = Action.move_in_direction(player.position, player.orientation)
+    tile = TILE_NAMES.get(mdp.get_terrain_type_at_pos(pos), "unknown tile")
+    if state.has_object(pos):
+        obj = state.get_object(pos)
+        if obj.name == "soup":
+            status = "ready" if obj.is_ready else "cooking" if obj.is_cooking else "not cooking"
+            what = f"soup with {len(obj.ingredients)} onion(s), {status}"
+        else:
+            what = obj.name
+    elif any(p.position == pos for p in state.players):
+        what = "your partner"
+    else:
+        what = "empty"
+    return f"You are facing: {tile} ({what}).\n"
 
 
 def _snapshot(player):
@@ -108,6 +132,7 @@ class LLMPartner(Agent):
         role_line = f"{role}\n" if role else ""
         prompt = (f"{self.mdp.state_string(state)}\n"
                   f"You are chef {self.agent_index}. Chef 0 holds {held[0]}, chef 1 holds {held[1]}.\n"
+                  f"{_facing_text(self.mdp, state, self.agent_index)}"
                   f"{role_line}"
                   f"{self._memory_text()}"
                   f"Your next action?")
