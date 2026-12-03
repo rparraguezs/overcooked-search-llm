@@ -48,10 +48,11 @@ Job: <job name>"""
 #call. Answers are cached on the full prompt, like LLMPartner.
 class LLMJobPartner(SearchAgent):
 
-    def __init__(self, partner_model, model=None, use_convention=False):
+    def __init__(self, partner_model, model=None, use_convention=False, verbose=False):
         load_dotenv()
         self.model = model or os.environ["OPENAI_MODEL"]
         self.client = OpenAI()
+        self.verbose = verbose               #print feasible HLAs + GPT's answer at each GPT decision
         super().__init__(ALGORITHMS["astar"], partner_model, use_convention=use_convention)
 
     def reset(self):
@@ -153,7 +154,7 @@ class LLMJobPartner(SearchAgent):
         return "\n".join(lines)
 
     def _ask_gpt(self, prompt):
-        """Return (job name or None, tokens used)."""
+        """Return (job name or None, tokens used; 0 when the answer came from the cache)."""
         tokens = 0
         if prompt not in self.answers:
             response = self.client.chat.completions.create(
@@ -172,16 +173,29 @@ class LLMJobPartner(SearchAgent):
         if len(feasible) == 1:                   #nothing to choose: no GPT call
             self.hla, source = next(iter(feasible.values())), "only option"
         else:
-            name, tokens = self._ask_gpt(self._prompt(state, feasible))
+            prompt = self._prompt(state, feasible)
+            name, tokens = self._ask_gpt(prompt)
             if name in feasible:
                 self.hla, source = feasible[name], "gpt"
             else:                                #not applicable now: SearchAgent's choice instead
                 self.hla, source, invalid = self.choose_job(state), "fallback", True
+            if self.verbose:
+                self._print_decision(state, feasible, self.answers[prompt], tokens, invalid)
         self.hla_situation = self._situation(state)
         self.recent_hlas.append(self.hla.name)
         self.fails = self.hla_steps = 0
         self.hla_log.append((state.timestep, self.hla.name, source))
         return tokens, invalid
+
+    def _print_decision(self, state, feasible, answer, tokens, invalid):
+        """--verbose-llm: the applicable HLAs and GPT's Explanation / Job for this decision."""
+        explanation = re.search(r"Explanation:\s*(.*)", answer)
+        job = re.search(r"Job:\s*(.*)", answer)
+        cost = f"{tokens} tokens" if tokens else "cached answer, no API call"
+        print(f"[t={state.timestep} chef {self.agent_index} GPT] feasible HLAs: {', '.join(feasible)}\n"
+              f"    Explanation: {explanation.group(1).strip() if explanation else '(missing)'}\n"
+              f"    Job: {job.group(1).strip() if job else '(missing)'}  ({cost})"
+              + (f"  -> invalid, fallback HLA: {self.hla.name}" if invalid else ""))
 
     # ---- One time step ----------------------------------------------------------------------------
 

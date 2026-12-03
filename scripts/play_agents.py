@@ -47,6 +47,9 @@ def parse_args():
                         help="apply the convention 'lowest index wins ties' inside each search")
     parser.add_argument("--llm-model", default=None,
                         help="LLM model name (default: OPENAI_MODEL in .env); only for LLM teams")
+    parser.add_argument("--verbose-llm", action="store_true",
+                        help="llmjobs chefs: at every GPT decision print the feasible HLAs and "
+                             "GPT's Explanation and Job")
     parser.add_argument("--horizon", type=int, default=200, help="time steps to play")
     parser.add_argument("--gif", default=None,
                         help="save the game as a GIF at this path (omit for no GIF)")
@@ -79,13 +82,14 @@ def build_team(args):
         return AgentPair(SearchAgent(ALGORITHMS[args.algo0], make_partner_model(args),
                                      use_convention=args.convention),
                          LLMPartner(args.llm_model))
+    verbose = getattr(args, "verbose_llm", False)   #callers that build args by hand may omit it
     if args.team == "search+llmjobs":
         return AgentPair(SearchAgent(ALGORITHMS[args.algo0], make_partner_model(args),
                                      use_convention=args.convention),
-                         LLMJobPartner(make_partner_model(args), args.llm_model, args.convention))
+                         LLMJobPartner(make_partner_model(args), args.llm_model, args.convention, verbose))
     if args.team == "llmjobs+llmjobs":
-        return AgentPair(LLMJobPartner(make_partner_model(args), args.llm_model, args.convention),
-                         LLMJobPartner(make_partner_model(args), args.llm_model, args.convention))
+        return AgentPair(LLMJobPartner(make_partner_model(args), args.llm_model, args.convention, verbose),
+                         LLMJobPartner(make_partner_model(args), args.llm_model, args.convention, verbose))
     return AgentPair(LLMPartner(args.llm_model), LLMPartner(args.llm_model))
 
 
