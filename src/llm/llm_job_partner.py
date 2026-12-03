@@ -9,8 +9,8 @@ from collections import deque
 from dotenv import load_dotenv
 from openai import OpenAI
 
-from src.agents.search import (ALGORITHMS, held_item, is_usable, job_deliver, job_idle, job_pickup,
-                               job_place_on_counter, job_put_onion_in_pot, job_start_cooking,
+from src.agents.search import (ALGORITHMS, MAX_INGREDIENTS, held_item, is_usable, job_deliver,
+                               job_idle, job_pickup, job_place_on_counter, NextAction, job_put_onion_in_pot, job_start_cooking,
                                job_wait_by, pot_state, walkable_area)
 from src.agents.search_agent import SearchAgent
 from src.llm.llm_partner import ROLES
@@ -88,11 +88,14 @@ class LLMJobPartner(SearchAgent):
         held = held_item(state.players[me])
         hlas = []
         if held is None:
-            for item, piles in (("onion", mdp.get_onion_dispenser_locations()),
-                                ("dish", mdp.get_dish_dispenser_locations())):
-                sources = reach(piles) | reach(c for c, name in on_counter.items() if name == item)
+            #Demand: onions the pots still lack; dishes = soups cooking or ready
+            demand = {"onion": sum(MAX_INGREDIENTS - pot_state(state, p)[0]
+                                   for p, status in pots.items() if status in ("empty", "filling")),
+                      "dish": sum(status in ("cooking", "ready") for status in pots.values())}
+            for item in ("onion", "dish"):
+                sources = self._sources(state, item, demand[item], region, my_pots, on_counter)
                 if sources:
-                    hlas.append(job_pickup(me, item, sources))
+                    hlas.append(self._pickup(state, item, sources, my_pots))
             full = {p for p in my_pots if pots[p] == "full_idle"}
             if full:
                 hlas.append(job_start_cooking(state, mdp, me, full))
@@ -115,6 +118,49 @@ class LLMJobPartner(SearchAgent):
             hlas.append(job_place_on_counter(state, me, handoff or empty))
         hlas.append(job_idle(state, mdp, me, region))       #wait, or step_aside if in the way
         return {hla.name: hla for hla in hlas}
+
+    def _pickup(self, state, item, sources, my_pots):
+        """get_onion / get_dish HLA. For a chef that cannot reach any pot, the goal test also
+        requires that no `item` was taken off a counter: the targets only guide the heuristic,
+        so without this A* would still refine get_dish into 'take the handed-over dish back'."""
+        job = job_pickup(self.agent_index, item, sources)
+        if my_pots:
+            return job
+        counters = set(self.mdp.get_counter_locations())
+
+        def on_counters(s):
+            return {c for c, obj in s.objects.items() if c in counters and obj.name == item}
+
+        start = on_counters(state)
+        return NextAction(job.name, job.targets,
+                          lambda s, r: job.is_goal(s, r) and start <= on_counters(s),
+                          job.heuristic)
+
+    def _sources(self, state, item, demand, region, my_pots, on_counter):
+        """Where get_onion / get_dish may take `item` from (empty set = HLA not applicable).
+
+        Precondition, as in choose_subtask: the item is needed (demand > 0: a pot still needs
+        an onion / a soup is cooking or ready).
+          - A NEW item from the pile only if the demand is larger than what is already on the
+            way (held by either chef, or lying on a counter).
+          - An item from a counter only if this chef can reach a pot: picking it up just moves
+            an item that is already on the way. A chef that cannot reach any pot never takes
+            items from a counter (else it undoes its own hand-over: the get_onion /
+            place_on_counter loop on the middle counter in forced_coordination; for dishes cf.
+            SearchAgent's dish rule).
+        """
+        if demand == 0:
+            return set()
+        piles = (self.mdp.get_onion_dispenser_locations() if item == "onion"
+                 else self.mdp.get_dish_dispenser_locations())
+        on_the_way = (sum(held_item(p) == item for p in state.players)
+                      + sum(name == item for name in on_counter.values()))
+        sources = set()
+        if demand > on_the_way:
+            sources |= {d for d in piles if is_usable(d, region)}
+        if my_pots:
+            sources |= {c for c, name in on_counter.items() if name == item and is_usable(c, region)}
+        return sources
 
     # ---- Is the current HLA finished? -------------------------------------------------------------
 
@@ -139,8 +185,7 @@ class LLMJobPartner(SearchAgent):
     def _prompt(self, state, feasible):
         me = self.agent_index
         held = [held_item(p) or "nothing" for p in state.players]
-        pots = [f"pot at {p}: {n} onion(s), {status}"
-                for p in self.mdp.get_pot_locations() for n, status in [pot_state(state, p)]]
+        pots = [f"pot at {p}: {self._pot_text(*pot_state(state, p))}" for p in self.mdp.get_pot_locations()]
         counters = set(self.mdp.get_counter_locations())
         items = [f"{o.name} at {c}" for c, o in sorted(state.objects.items()) if c in counters]
         role = ROLES.get(self.mdp.layout_name, {}).get(me)
@@ -152,6 +197,17 @@ class LLMJobPartner(SearchAgent):
         lines.append("Your last jobs: " + (", ".join(self.recent_hlas) or "none yet") + ".")
         lines.append("Jobs possible now: " + ", ".join(feasible) + ".")
         return "\n".join(lines)
+
+    @staticmethod
+    def _pot_text(n, status):
+        """One pot for the state summary; a cooking or ready soup is stated explicitly."""
+        if status == "cooking":
+            return "3 onions, SOUP COOKING (a dish will be needed to collect it)"
+        if status == "ready":
+            return "SOUP READY (needs a dish to collect it, then deliver)"
+        if status == "full_idle":
+            return "3 onions, not cooking yet"
+        return f"{n} onion(s), needs {MAX_INGREDIENTS - n} more"
 
     def _ask_gpt(self, prompt):
         """Return (job name or None, tokens used; 0 when the answer came from the cache)."""
