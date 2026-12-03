@@ -133,18 +133,26 @@ class SearchAgent(Agent):
         Receives the current OvercookedState.
         Must return (action, info_dict), where action is one of Action.ALL_ACTIONS.
         """
-        # Index of the other chef: 0 -> 1, 1 -> 0 (self.agent_index is set by AgentPair).
-        other = 1 - self.agent_index
-
         # Let the partner model see the REAL state, so it can learn the partner's last move.
         # Done first, before any early return, so no step is ever skipped.
-        self.partner_model.observe(state, other)
+        self.partner_model.observe(state, 1 - self.agent_index)
+        return self.refine(state, self.choose_job(state))
 
-        # Job chooser: picks our chef's next sub-goal (get_onion, deliver, ...)
-        # from what it holds and the pot status. self.mdp (the kitchen) is set by Overcooked.
+    def choose_job(self, state):
+        """Job chooser: picks our chef's next sub-goal (get_onion, deliver, ...)
+        from what it holds and the pot status. self.mdp (the kitchen) is set by Overcooked.
+        (In AIMA 11.4 terms the job is a high-level action, HLA; see src/llm/llm_job_partner.py.)"""
         job = choose_subtask(state, self.mdp, self.agent_index)
         job = self._dish_rule(state, job)  # corrected dish rule (see above)
-        job = self._own_goal(state, job)   # stricter goal test for put_onion_in_pot (see above)
+        return self._own_goal(state, job)  # stricter goal test for put_onion_in_pot (see above)
+
+    def refine(self, state, job):
+        """Search for a plan that completes `job` and return (first move, info_dict).
+
+        Replans from the real state every step. Used by action() and by LLMJobPartner.
+        """
+        # Index of the other chef: 0 -> 1, 1 -> 0 (self.agent_index is set by AgentPair).
+        other = 1 - self.agent_index
 
         # Nothing useful to do right now: stand still, no search needed.
         if job.name == "wait":
