@@ -22,9 +22,10 @@ ROLES = {
     "forced_coordination": {
         0: "You can reach the pots and serving window but NOT the onions or dishes; "
            "take items your partner leaves on the counter.",
-        1: "You can reach the onions (O) and dishes (D) but NOT the pots. Your job: pick up an "
-           "onion, place it on the middle counter (X) for your partner, then repeat; "
-           "when your partner asks, bring a dish."},
+        1: "You can reach the onions (O) and dishes (D) but NOT the pots. Your job: take an onion "
+           "from the onion pile (O), place it on the middle counter (X) for your partner, and repeat. "
+           "Never pick up items from the middle counter: they are for your partner. "
+           "When a soup is cooking, bring a dish to the middle counter."},
     "cramped_room": {0: "Both chefs can reach everything.", 1: "Both chefs can reach everything."},
 }
 
