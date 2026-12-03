@@ -17,6 +17,17 @@ MOVE_NAMES = {Direction.NORTH: "up", Direction.SOUTH: "down", Direction.WEST: "l
               Direction.EAST: "right", (0, 0): "stay"}
 MEMORY = 3          #how many recent actions/moves the chef remembers
 
+#Role line per layout, per chef index (added to the user prompt; layouts not listed get none)
+ROLES = {
+    "forced_coordination": {
+        0: "You can reach the pots and serving window but NOT the onions or dishes; "
+           "take items your partner leaves on the counter.",
+        1: "You can reach the onions (O) and dishes (D) but NOT the pots. Your job: pick up an "
+           "onion, place it on the middle counter (X) for your partner, then repeat; "
+           "when your partner asks, bring a dish."},
+    "cramped_room": {0: "Both chefs can reach everything.", 1: "Both chefs can reach everything."},
+}
+
 #Game rules sent to GPT before every question
 LLM_RULES = """You are a chef in Overcooked, playing with a partner. Goal: deliver as many onion
 soups as possible. Put 3 onions in a pot (P), interact with the pot to start cooking, wait until
@@ -92,8 +103,11 @@ class LLMPartner(Agent):
     def action(self, state):
         self._update_memory(state)
         held = [p.held_object.name if p.held_object else "nothing" for p in state.players]
+        role = ROLES.get(self.mdp.layout_name, {}).get(self.agent_index)
+        role_line = f"{role}\n" if role else ""
         prompt = (f"{self.mdp.state_string(state)}\n"
                   f"You are chef {self.agent_index}. Chef 0 holds {held[0]}, chef 1 holds {held[1]}.\n"
+                  f"{role_line}"
                   f"{self._memory_text()}"
                   f"Your next action?")
         tokens = 0
