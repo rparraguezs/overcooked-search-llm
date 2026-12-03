@@ -3,6 +3,7 @@
 #Used by scripts/play_agents.py for the teams search+llm and llm+llm
 
 import os
+from collections import deque
 from dotenv import load_dotenv
 from openai import OpenAI
 from overcooked_ai_py.agents.agent import Agent
@@ -11,6 +12,10 @@ from overcooked_ai_py.mdp.actions import Action, Direction
 #LLM actions
 LLM_ACTIONS = {"up": Direction.NORTH, "down": Direction.SOUTH, "left": Direction.WEST,
                "right": Direction.EAST, "stay": Action.STAY, "interact": Action.INTERACT}
+#Position change -> move name, to infer the partner's move between two steps
+MOVE_NAMES = {Direction.NORTH: "up", Direction.SOUTH: "down", Direction.WEST: "left",
+              Direction.EAST: "right", (0, 0): "stay"}
+MEMORY = 3          #how many recent actions/moves the chef remembers
 
 #Game rules sent to GPT before every question
 LLM_RULES = """You are a chef in Overcooked, playing with a partner. Goal: deliver as many onion
@@ -19,11 +24,24 @@ the soup is ready, pick it up with a dish (D), and bring it to the serving windo
 Map: X counter, O onion pile, ↑0 / ↑1 = chef 0 / chef 1 and the way they face.
 A move goes one tile if it is floor, otherwise it only turns you. "interact" uses the tile
 you face. You hold one item at a time. Two chefs cannot share a tile.
+You can place the item you hold on a counter (X) with interact, and pick up items
+from counters. Use counters to pass items to your partner.
+Use your recent actions: if an action had no effect, do something different.
 Answer with one word: up, down, left, right, stay or interact."""
 
-#A chef that asks GPT for its action.# A chef that asks GPT for its action. Key and model are read from .env (a placeholder key is enough for the fake-GPT test)
-#Each step: the kitchen as text (mdp.state_string) + who it is + what each chef holds
-#GPT is called only for a situation not seen before in this game. otherwise the saved answer is reused
+
+def _snapshot(player):
+    """What a chef's action can change about the chef itself: tile, facing, held item."""
+    held = player.held_object.to_dict() if player.held_object else None
+    return player.position, player.orientation, held
+
+
+#A chef that asks GPT for its action. Key and model are read from .env (a placeholder key is enough for the fake-GPT test)
+#Model-based reflex agent (AIMA 2.4): besides the current state it keeps a short memory
+#(its last actions, the partner's last moves, the previous state) and puts it in the prompt
+#Each step: the kitchen as text (mdp.state_string) + who it is + what each chef holds + memory
+#GPT is called only for a prompt not seen before in this game, otherwise the saved answer is reused
+#(the memory is part of the prompt, so a changed memory means a new question to GPT)
 #An answer that is not one of the six actions is played as stay and marked invalid
 class LLMPartner(Agent):
 
@@ -33,15 +51,50 @@ class LLMPartner(Agent):
         self.model = model or os.environ["OPENAI_MODEL"]
         self.client = OpenAI()
         self.answers = {}
+        self._clear_memory()
+
+    def _clear_memory(self):
+        self.my_actions = deque(maxlen=MEMORY)       #this chef's last actions, oldest first
+        self.partner_moves = deque(maxlen=MEMORY)    #partner's last moves, oldest first
+        self.prev_state = None
+        self.stuck_steps = 0                         #consecutive steps our action had no effect
 
     def reset(self):
         super().reset()
         self.answers = {}
+        self._clear_memory()
+
+    def _update_memory(self, state):
+        """Compare previous and current state; count consecutive steps our action had no effect."""
+        if self.prev_state is None:
+            return
+        me, partner = self.agent_index, 1 - self.agent_index
+        before, after = self.prev_state.players[partner].position, state.players[partner].position
+        delta = (after[0] - before[0], after[1] - before[1])
+        self.partner_moves.append(MOVE_NAMES.get(delta, "stay"))
+        no_effect = (_snapshot(self.prev_state.players[me]) == _snapshot(state.players[me])
+                     and self.prev_state.objects == state.objects   #pots, counters: a working interact changes these
+                     and self.my_actions[-1] != "stay")             #staying is meant to change nothing
+        self.stuck_steps = self.stuck_steps + 1 if no_effect else 0
+
+    def _memory_text(self):
+        lines = []
+        if self.my_actions:
+            lines.append(f"Your last actions: {', '.join(self.my_actions)}.")
+        if self.stuck_steps:
+            n = self.stuck_steps
+            lines.append(f"Your last action had NO effect for {n} step{'s' if n > 1 else ''}: "
+                         f"try something different.")
+        if self.partner_moves:
+            lines.append(f"Your partner's last moves: {', '.join(self.partner_moves)}.")
+        return "".join(line + "\n" for line in lines)
 
     def action(self, state):
+        self._update_memory(state)
         held = [p.held_object.name if p.held_object else "nothing" for p in state.players]
         prompt = (f"{self.mdp.state_string(state)}\n"
                   f"You are chef {self.agent_index}. Chef 0 holds {held[0]}, chef 1 holds {held[1]}.\n"
+                  f"{self._memory_text()}"
                   f"Your next action?")
         tokens = 0
         if prompt not in self.answers:
@@ -52,5 +105,7 @@ class LLMPartner(Agent):
             self.answers[prompt] = response.choices[0].message.content.strip().strip('."').lower()
             tokens = response.usage.total_tokens
         word = self.answers[prompt]
+        self.my_actions.append(word if word in LLM_ACTIONS else "stay")   #what was really played
+        self.prev_state = state
         info = {"tokens": tokens, "invalid": word not in LLM_ACTIONS}
         return LLM_ACTIONS.get(word, Action.STAY), info
