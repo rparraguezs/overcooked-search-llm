@@ -8,10 +8,12 @@ import re
 from collections import deque
 from dotenv import load_dotenv
 from openai import OpenAI
+from overcooked_ai_py.mdp.actions import Action
 
-from src.agents.search import (ALGORITHMS, MAX_INGREDIENTS, held_item, is_usable, job_deliver,
-                               job_idle, job_pickup, job_place_on_counter, NextAction, job_put_onion_in_pot, job_start_cooking,
-                               job_wait_by, pot_state, walkable_area)
+from src.agents.search import (ALGORITHMS, MAX_INGREDIENTS, NextAction, held_item, is_usable,
+                               job_deliver, job_idle, job_pickup, job_place_on_counter,
+                               job_put_onion_in_pot, job_start_cooking, job_wait_by, pot_state,
+                               walkable_area)
 from src.agents.search_agent import SearchAgent
 from src.llm.llm_partner import ROLES
 
@@ -21,6 +23,9 @@ MAX_HLA_STEPS = 25  #an HLA not done after this many steps counts as impossible 
                     #blocking each other head-on: A* finds a plan every step, but it never works)
 WAIT_STEPS = 5      #a waiting HLA ends after this many steps even if nothing changed
 WAITING_HLAS = ("wait", "wait_by_pot")   #HLAs with no end of their own (see _hla_done)
+NO_PROGRESS_STEPS = 5   #steps without a new best heuristic value (distance to the HLA's targets)
+                        #before the HLA counts as stuck; catches oscillation, where positions change
+YIELD_STEPS = 2     #a stuck chef with the higher index plays stay this many steps (it yields)
 
 #The HLA library: the job names of search.py (choose_subtask) and what each one does
 LLM_JOB_RULES = """You are a chef in Overcooked, playing with a partner. Goal: deliver as many onion
@@ -63,7 +68,12 @@ class LLMJobPartner(SearchAgent):
         self.recent_hlas = deque(maxlen=MEMORY)
         self.fails = 0                       #refinement failures in a row for the current HLA
         self.hla_steps = 0                   #steps spent executing the current HLA
+        self.best_h = float("inf")           #best heuristic value reached for the current HLA
+        self.no_progress = 0                 #steps since best_h last improved
+        self.yield_left = 0                  #stay steps still to play while yielding
+        self.excluded = None                 #HLA that just got stuck: not offered in the next choice
         self.hla_log = []                    #(timestep, HLA name, "gpt" / "fallback" / "only option")
+        self.stuck_log = []                  #(timestep, stuck HLA, "yield" / "retry")
 
     # ---- HLA library: which HLAs are applicable now ---------------------------------------------
     # Same job constructors and reachability tests as choose_subtask, but ALL applicable HLAs are
@@ -114,8 +124,11 @@ class LLMJobPartner(SearchAgent):
             serving = reach(mdp.get_serving_locations())
             if serving:
                 hlas.append(job_deliver(me, serving))
-        if held is not None and (handoff or empty):
-            hlas.append(job_place_on_counter(state, me, handoff or empty))
+        #Counters for place_on_counter, as in choose_subtask: a dish or soup only as a hand-over
+        #to a partner in another area (a soup left on a counter is lost: no HLA takes it back)
+        drop_at = handoff if held in ("dish", "soup") else (handoff or empty)
+        if held is not None and drop_at:
+            hlas.append(job_place_on_counter(state, me, drop_at))
         hlas.append(job_idle(state, mdp, me, region))       #wait, or step_aside if in the way
         return {hla.name: hla for hla in hlas}
 
@@ -223,8 +236,13 @@ class LLMJobPartner(SearchAgent):
         return (match.group(1).lower() if match else None), tokens
 
     def _choose_hla(self, state):
-        """Pick a new HLA; return (tokens, invalid)."""
+        """Pick a new HLA; return (tokens, invalid).
+
+        The HLA that just got stuck (self.excluded) is left out of this one choice, unless it is
+        the only applicable HLA; it is offered again from the next choice on."""
         feasible = self.feasible_hlas(state)
+        if self.excluded in feasible and len(feasible) > 1:
+            del feasible[self.excluded]
         tokens, invalid = 0, False
         if len(feasible) == 1:                   #nothing to choose: no GPT call
             self.hla, source = next(iter(feasible.values())), "only option"
@@ -233,15 +251,33 @@ class LLMJobPartner(SearchAgent):
             name, tokens = self._ask_gpt(prompt)
             if name in feasible:
                 self.hla, source = feasible[name], "gpt"
-            else:                                #not applicable now: SearchAgent's choice instead
-                self.hla, source, invalid = self.choose_job(state), "fallback", True
+            else:                                #not applicable now: SearchAgent's choice instead,
+                fallback = self.choose_job(state)     #unless that is the excluded HLA
+                if fallback.name == self.excluded:
+                    fallback = next(iter(feasible.values()))
+                self.hla, source, invalid = fallback, "fallback", True
             if self.verbose:
                 self._print_decision(state, feasible, self.answers[prompt], tokens, invalid)
         self.hla_situation = self._situation(state)
         self.recent_hlas.append(self.hla.name)
-        self.fails = self.hla_steps = 0
+        self.fails = self.hla_steps = self.no_progress = 0
+        self.best_h = float("inf")
+        self.excluded = None
         self.hla_log.append((state.timestep, self.hla.name, source))
         return tokens, invalid
+
+    def _stuck(self, state):
+        """True if the current (non-waiting) HLA timed out or makes no progress."""
+        if self.hla.name in WAITING_HLAS:
+            return False                         #waiting HLAs end by themselves (_hla_done)
+        h = self.hla.heuristic(state)
+        if h < self.best_h:
+            self.best_h, self.no_progress = h, 0
+        else:
+            self.no_progress += 1
+        return (self.fails >= MAX_FAILS                 #refinement keeps failing
+                or self.hla_steps >= MAX_HLA_STEPS      #timed out
+                or self.no_progress >= NO_PROGRESS_STEPS)   #e.g. two chefs mirroring each other
 
     def _print_decision(self, state, feasible, answer, tokens, invalid):
         """--verbose-llm: the applicable HLAs and GPT's Explanation / Job for this decision."""
@@ -257,10 +293,29 @@ class LLMJobPartner(SearchAgent):
 
     def action(self, state):
         self.partner_model.observe(state, 1 - self.agent_index)    #every step, as SearchAgent
+        idle_info = {"tokens": 0, "invalid": False, "nodes": 0}
+
+        #Yielding (see below): play stay, no GPT call, no search
+        if self.yield_left > 0:
+            self.yield_left -= 1
+            return Action.STAY, idle_info
+
         needs_new = (self.hla is None or self._hla_done(state)
-                     or self.hla.name not in self.feasible_hlas(state)    #no longer applicable
-                     or self.fails >= MAX_FAILS                           #refinement keeps failing
-                     or self.hla_steps >= MAX_HLA_STEPS)                  #no progress
+                     or self.hla.name not in self.feasible_hlas(state))   #no longer applicable
+        if not needs_new and self.agent_index == 1 and self._stuck(state):
+            #Stuck HLA of the chef with the higher index (e.g. the cramped_room mirroring
+            #livelock): it yields, i.e. stays YIELD_STEPS steps (this one included) so the two
+            #chefs stop moving in step, then asks GPT again without the stuck HLA. The chef with
+            #the lower index keeps its HLA (it wins the tie, as in the convention).
+            self.excluded = self.hla.name
+            self.stuck_log.append((state.timestep, self.hla.name, "yield"))
+            if self.verbose:
+                print(f"[t={state.timestep} chef {self.agent_index}] HLA {self.hla.name} stuck: "
+                      f"yield (stay {YIELD_STEPS}), then ask again without it")
+            self.hla, self.yield_left = None, YIELD_STEPS - 1
+            return Action.STAY, idle_info
+        if not needs_new and (self.fails >= MAX_FAILS or self.hla_steps >= MAX_HLA_STEPS):
+            needs_new = True                     #lower-index chef: plain timeout, no exclusion
         tokens, invalid = self._choose_hla(state) if needs_new else (0, False)
 
         move, search_info = self.refine(state, self.hla)        #refinement: HLA -> primitive action
