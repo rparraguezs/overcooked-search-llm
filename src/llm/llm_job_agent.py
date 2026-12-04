@@ -133,4 +133,10 @@ class LLMJobAgent(SearchAgent):
         return action, info
 
 
-      
+class FirstFeasibleChooser:
+    """Fake chooser for testing: always picks the first feasible HLA (the search chef's choice).
+    No GPT, no tokens. If the hybrid with this chooser plays like search + search,
+    the agent works, and any later difference comes from GPT's choices."""
+
+    def choose_subgoal(self, state, feasible):
+        return feasible[0], {"tokens": 0, "invalid": False}      

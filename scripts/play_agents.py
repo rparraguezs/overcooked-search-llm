@@ -18,9 +18,10 @@ from src.agents.search import ALGORITHMS, PARTNER_MODELS
 from src.agents.search_agent import SearchAgent
 from src.agents.partner_models import PlanRecognitionPartner
 from src.llm.llm_partner import LLMPartner
+from src.llm.llm_job_agent import LLMJobAgent, FirstFeasibleChooser
 
 LAYOUTS = ["cramped_room", "forced_coordination"]
-TEAMS = ["search+search", "search+llm", "llm+llm"]
+TEAMS = ["search+search", "search+llm", "llm+llm", "search+hybrid-test"]
 ALGORITHM_NAMES = ["bfs", "dls", "ids", "astar", "greedy"]
 PARTNER_MODEL_NAMES = ["stay", "continue", "recognize"]
 
@@ -74,6 +75,12 @@ def build_team(args):
         return AgentPair(SearchAgent(ALGORITHMS[args.algo0], make_partner_model(args),
                                      use_convention=args.convention),
                          LLMPartner(args.llm_model))
+    if args.team == "search+hybrid-test":
+        return AgentPair(SearchAgent(ALGORITHMS[args.algo0], make_partner_model(args),
+                                     use_convention=args.convention),
+                         LLMJobAgent(ALGORITHMS[args.algo1], make_partner_model(args),
+                                     FirstFeasibleChooser(),
+                                     use_convention=args.convention))        
     return AgentPair(LLMPartner(args.llm_model), LLMPartner(args.llm_model))
 
 
@@ -87,7 +94,7 @@ def play(args, team):
 def print_summary(args, trajectories):
     score = 0
     kinds = args.team.split("+")
-    stat = lambda info: f"{info['nodes']} nodes" if "nodes" in info else \
+    stat = lambda info: f"{info.get('job', '?')}, {info['nodes']} nodes" if "nodes" in info else \
         (f"{info['tokens']} tokens" if info["tokens"] else "reused answer") + \
         (" (invalid answer)" if info["invalid"] else "")
     for t, (a0, a1) in enumerate(trajectories["ep_actions"][0]):
