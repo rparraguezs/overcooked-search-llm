@@ -215,3 +215,4 @@ class SearchAgent(Agent):
         # Already at the goal (empty plan) or no plan within the limits: stay still and retry
         # next step.
         return Action.STAY, step_info
+
