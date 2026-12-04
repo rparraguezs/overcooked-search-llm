@@ -146,6 +146,14 @@ class SearchAgent(Agent):
         job = self._dish_rule(state, job)  # corrected dish rule (see above)
         job = self._own_goal(state, job)   # stricter goal test for put_onion_in_pot (see above)
 
+        return self.refine(state, job)
+
+    def refine(self, state, job):
+        """Refinement (AIMA 11.4): turn a job (HLA) into one primitive action.
+        Searches from the real state toward job.is_goal and returns (first move, info).
+        Moved unchanged from action(), so the search chef and the hybrid share it."""
+        other = 1 - self.agent_index   # needed by successors() below
+
         # Nothing useful to do right now: stand still, no search needed.
         if job.name == "wait":
             return Action.STAY,  {"job": "wait", "found": False, "plan_length": 0,"nodes": 0, "time": 0.0}
