@@ -17,11 +17,34 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 # Instructions for GPT to pick a sub-goal
-SUBGOAL_RULES = """You are a chef in Overcooked, playing with a partner. Goal: deliver as many onion
-soups as possible. A soup needs 3 onions in a pot (P), cooking time, a dish (D) to pick it up,
-and delivery to the serving window (S). Choose your next subgoal. Your partner may already be
-working on one, so do not duplicate its work. Keep a subgoal until it is done.
-Answer with one job name from the list you are given."""
+SUBGOAL_RULES = """You are a chef in Overcooked-AI, playing with a partner. Goal: deliver as many onion
+soups as possible, as fast as possible. You choose WHAT to do next (a job); the moves
+to do it are planned for you.
+
+How a soup is made in this version of the game:
+1. Put 3 onions in a pot.
+2. A full pot does NOT cook by itself: someone must choose start_cooking.
+3. The soup cooks for 20 steps.
+4. Take the ready soup with a dish (get_soup) and deliver it to the serving window.
+
+Jobs:
+- get_onion: pick up an onion.
+- put_onion_in_pot: add the onion you hold to a pot.
+- start_cooking: start a full pot. Do this as soon as a pot has 3 onions.
+- get_dish: pick up a dish, for a soup that is cooking or ready.
+- wait_by_pot: hold your dish next to a cooking pot until the soup is ready.
+- get_soup: take a ready soup with your dish.
+- deliver: bring the soup to the serving window.
+- place_on_counter: put what you hold on a counter so your partner can use it.
+- step_aside: move out of your partner's way.
+- wait: stay still. Choose it only if no other job helps the next soup.
+
+Teamwork:
+- Your partner may already be doing a job. Do not duplicate it: one chef is enough
+  to start a pot or to fetch the dish for one soup.
+- Prefer the job that gets the next soup delivered soonest.
+
+Answer with exactly one job name from the list you are given, and nothing else."""
 
 # How many past subgoals (with what the partner held) go into the prompt
 MEMORY_SIZE = 3
@@ -29,6 +52,21 @@ MEMORY_SIZE = 3
 # What the player is holding (onion, dish, soup), or "nothing" if empty
 def held_item_name(player):
     return player.held_object.name if player.held_object else "nothing"
+
+# Pots and soups as text: GPT does not see the map, so it needs the pot status here
+def pots_text(state):
+    lines = []
+    for pos, obj in state.objects.items():
+        if obj.name != "soup":
+            continue                      # onions or dishes on counters
+        n = len(obj.ingredients)
+        if obj.is_ready:
+            lines.append(f"{pos}: soup ready")
+        elif obj.is_cooking:
+            lines.append(f"{pos}: soup cooking")
+        else:
+            lines.append(f"{pos}: {n} onion(s), not cooking")
+    return "; ".join(lines) or "all pots empty"
 
 # Soup order the fake GPT follows, most useful job first
 FAKE_ORDER = ["deliver", "get_soup", "start_cooking", "put_onion_in_pot", "get_dish", "get_onion",
@@ -83,6 +121,7 @@ class LLMJobChooser:
         prompt = (f"{kitchen}\n"
                   f"You are chef {self.agent_index} and hold {held_item_name(me)}. "
                   f"Your partner holds {held_item_name(partner)}.\n"
+                  f"Pots and soups: {pots_text(state)}\n"
                   f"Your last subgoals: {past}.\n"
                   f"{warning}"
                   f"Jobs you can do now: {', '.join(feasible)}.\n"
