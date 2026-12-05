@@ -6,6 +6,7 @@
 #   python scripts/run_experiments.py --no-gpt               # only teams that never call GPT
 #   python scripts/run_experiments.py                        # everything (GPT teams cost money)
 #   python scripts/run_experiments.py --versions v2 --layouts cramped_room --repeats 5
+#   python scripts/run_experiments.py --no-gpt --gif                  # also save each game as a GIF
 #
 # The CSV is written in append mode, one row as soon as each game ends: an interrupted batch can
 # be resumed by running the same command again (games already in the CSV are skipped; --force
@@ -22,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]           # project folder
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
-from play_agents import build_team, play, find_gpt_chooser
+from play_agents import build_team, play, find_gpt_chooser, save_gif
 
 # ---- Experiment grid (edit here) ---------------------------------------------------------------
 # One entry per version of the system. partner / convention are the play_agents.py options.
@@ -37,6 +38,7 @@ VERSIONS = [
 LAYOUTS = ["cramped_room", "forced_coordination"]
 ALGORITHM = "astar"                                   # both chefs
 OUTPUT = ROOT / "results" / "experiments.csv"
+GIF_FOLDER = "results/gifs"                           # --gif: one GIF per game (path in column "gif")
 
 # CSV columns, in order
 COLUMNS = ["version", "team", "layout", "horizon", "repeat", "partner", "convention",
@@ -44,7 +46,7 @@ COLUMNS = ["version", "team", "layout", "horizon", "repeat", "partner", "convent
 for _k in (0, 1):
     COLUMNS += [f"chef{_k}_kind", f"chef{_k}_gpt_calls", f"chef{_k}_tokens",
                 f"chef{_k}_invalid", f"chef{_k}_nodes"]
-COLUMNS += ["seconds", "note", "timestamp"]
+COLUMNS += ["seconds", "note", "timestamp", "gif"]
 
 
 # ---- Which teams call GPT / use the search options ---------------------------------------------
@@ -119,9 +121,30 @@ def hide_key(message):
     key = os.environ.get("OPENAI_API_KEY")
     return message.replace(key, "***") if key else message
 
+def gif_path(version, team, layout, repeat):
+    """Relative path of a game's GIF, e.g. results/gifs/v2_search-search_cramped_room_r1.gif"""
+    return f"{GIF_FOLDER}/{version}_{team.replace('+', '-')}_{layout}_r{repeat}.gif"
+
+def upgrade_header():
+    """A CSV written before a column was added (e.g. "gif") gets the new header once:
+    every old row is kept, the new columns stay empty. Otherwise appended rows would not line up."""
+    if not OUTPUT.exists() or OUTPUT.stat().st_size == 0:
+        return
+    with open(OUTPUT, newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames == COLUMNS:
+            return
+        rows = list(reader)
+    with open(OUTPUT, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"{OUTPUT.name}: header updated to the current columns ({len(rows)} rows kept)")
+
 def write_row(row):
     """Append one row to the CSV (header first if the file is new), so nothing is lost."""
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    upgrade_header()
     new_file = not OUTPUT.exists() or OUTPUT.stat().st_size == 0
     with open(OUTPUT, "a", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=COLUMNS)
@@ -174,6 +197,8 @@ def parse_options():
     p.add_argument("--dry-run", action="store_true", help="list the runs, play nothing")
     p.add_argument("--no-gpt", action="store_true", help="only teams that never call GPT")
     p.add_argument("--force", action="store_true", help="play again games already in the CSV")
+    p.add_argument("--gif", action="store_true",
+                   help=f"save each game as a GIF in {GIF_FOLDER}/ (path in the CSV column 'gif')")
     return p.parse_args()
 
 def main():
@@ -224,8 +249,8 @@ def main():
         if done:      # the same game is already in the CSV under another label: copy it
             played_as = done[0]["version"]
             source = existing[keys[played_as]]
-            metrics = {c: source[c] for c in COLUMNS if c.startswith("chef")
-                       or c in ("score", "soups", "seconds")}
+            metrics = {c: source.get(c, "") for c in COLUMNS if c.startswith("chef")
+                       or c in ("score", "soups", "seconds", "gif")}     # same game -> same GIF
         else:         # play it once, with the options of the first label
             played_as = labels[0]["version"]
             try:
@@ -237,6 +262,16 @@ def main():
             except (Exception, SystemExit) as error:   # e.g. no API access: report, go on
                 print(f"{title}: FAILED ({type(error).__name__}: {hide_key(str(error))})")
                 continue
+            # --gif: draw THIS game (same trajectories as the metrics); all its labels share the file
+            metrics["gif"] = ""
+            if opts.gif:
+                path = gif_path(played_as, s["team"], s["layout"], s["repeat"])
+                try:
+                    args.gif = str(ROOT / path)
+                    save_gif(args, trajectories)
+                    metrics["gif"] = path
+                except Exception as error:      # the result is still written, without a GIF
+                    print(f"{title}: GIF not saved ({type(error).__name__}: {error})")
 
         for v in todo:
             # note: empty for the row of the game actually played, else where its numbers come from

@@ -300,6 +300,7 @@ python scripts/run_experiments.py --dry-run          # list the games and bound 
 python scripts/run_experiments.py --no-gpt           # only teams that never call GPT (free)
 python scripts/run_experiments.py                    # everything (GPT teams cost money)
 python scripts/run_experiments.py --versions v3 --layouts forced_coordination --repeats 5
+python scripts/run_experiments.py --no-gpt --gif     # also save every game as a GIF
 ```
 
 | Option | Default | Meaning |
@@ -313,6 +314,7 @@ python scripts/run_experiments.py --versions v3 --layouts forced_coordination --
 | `--dry-run` | off | List the games, play nothing |
 | `--no-gpt` | off | Skip every team that calls GPT |
 | `--force` | off | Play again games already in the CSV |
+| `--gif` | off | Save each game as an animated GIF in `results/gifs/<version>_<team>_<layout>_r<repeat>.gif` (`+` in the team becomes `-`), drawn from the **same** game as its CSV row |
 
 - **Same game, several labels:** `llm+llm` ignores the search options, so it is the same game
   in v1 and v2; `search+search` has the same options in v2 and v3. Each is played once and
@@ -322,7 +324,11 @@ python scripts/run_experiments.py --versions v3 --layouts forced_coordination --
 - **CSV columns:** `version, team, layout, horizon, repeat, partner, convention, score, soups`,
   then per chef (`chef0_...`, `chef1_...`): `kind` (search / llm / hybrid), `gpt_calls`,
   `tokens`, `invalid` (answers not in the allowed list), `nodes` (search nodes expanded); then
-  `seconds, note, timestamp`. GPT columns are empty for a search chef, `nodes` for an LLM chef.
+  `seconds, note, timestamp, gif`. GPT columns are empty for a search chef, `nodes` for an LLM
+  chef. `gif` is the GIF's relative path, empty without `--gif`. Rows of the same game (e.g.
+  `search+search` v2 and v3) point to the same GIF file. A CSV written before the `gif` column
+  existed gets the new header automatically, with every old row kept.
+- GIFs of earlier runs, made with `play_agents.py --gif`, are in `results/old_gifs/`.
 - A summary per version is printed at the end: mean score [min-max], GPT calls, tokens.
 - The API key is never printed (it is masked in error messages).
 
