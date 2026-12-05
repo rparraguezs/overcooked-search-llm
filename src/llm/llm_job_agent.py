@@ -31,6 +31,7 @@ class LLMJobAgent(SearchAgent):
         self.steps_without_progress = 0    # steps since best_distance improved
         self.yield_left = 0                # "stay" steps left while yielding
         self.excluded = None               # HLA name to skip in the next choice
+        self.wait_names = None             # feasible HLAs when "wait" was chosen
 
     def _feasible(self, state):
         """Applicable HLAs: feasible_subtasks plus the v2 dish rule (inherited from SearchAgent)."""
@@ -72,11 +73,13 @@ class LLMJobAgent(SearchAgent):
             or self.steps_without_plan >= STUCK_STEPS    # no plan found
             or self.steps_without_progress >= STUCK_STEPS  # no progress
         )
+
         need_new = (
-            hla is None                                    # no HLA yet (start of the game)
-            or hla.is_goal(state, 0)                       # case 1: done
-            or hla.name not in names                       # case 2: no longer applicable
-            or stuck                                       # case 3: stuck
+            hla is None                                          # no HLA yet (start of the game)
+            or (hla.name != "wait" and hla.is_goal(state, 0))    # case 1: done
+            or (hla.name == "wait" and names != self.wait_names) # wait ends when the options change
+            or hla.name not in names                             # case 2: no longer applicable
+            or stuck                                             # case 3: stuck
         )
 
         chooser_info = {"tokens": 0, "invalid": False}
@@ -107,6 +110,7 @@ class LLMJobAgent(SearchAgent):
             self.best_distance = None
             self.steps_without_progress = 0
             self.excluded = None
+            self.wait_names = names # remember the options, so "wait" ends when they change
 
         # Refinement (AIMA 11.4): A* turns the HLA into one primitive move
         action, info = self.refine(state, self.current_hla)
