@@ -1,6 +1,6 @@
 """SearchAgent: an Overcooked-AI player driven by Feride's search code (src/agents/search.py).
 
-Step 1 of PLAN_GAME_SIDE.md, written step by step.
+Used by itself in v1 and v2, and as the base class of the hybrid LLMJobAgent in v3.
 
 Inherited from overcooked_ai_py.agents.agent.Agent (do not rewrite these):
     set_agent_index(i)  -> stores self.agent_index (0 or 1); called by AgentPair
@@ -40,7 +40,7 @@ class SearchAgent(Agent):
     #   an empty-handed chef gets get_dish (from a dish pile OR a counter it can reach) if it can
     #   reach a pot with a soup cooking or ready, and no chef already holds a dish or a soup.
     # A chef that cannot reach any pot never takes a dish from a counter, so a dish handed over
-    # is not picked back up (no ping-pong). Temporary local override: to discuss with Feride.
+    # is not picked back up (no ping-pong). This rule is part of the final v2 design.
 
     def _dish_rule(self, state, job):
         """Return get_dish when the corrected rule applies; otherwise the job unchanged."""
@@ -67,7 +67,7 @@ class SearchAgent(Agent):
     # hold more onions than at the start". It checks a TEAM outcome, so in our imagination the
     # PARTNER's onion can satisfy it while we just drop our own onion on a counter. That caused
     # the "politeness" livelock. Here we only accept states where OUR onion went into the pot.
-    # Temporary local override: to be discussed with Feride whether search.py changes instead.
+    # This rule is part of the final v2 design.
 
     def _own_goal(self, state, job):
         """Return the job, with a goal test that only credits our own onion for put_onion_in_pot."""

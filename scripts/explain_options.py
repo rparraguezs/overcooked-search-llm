@@ -31,13 +31,27 @@ OPTIONS = {
     "team": {
         "summary": "Who plays in the two chef slots.",
         "values": {
-                "search+search": "Two SearchAgents.",
-	            "search+llm": "Chef 0 is a SearchAgent, chef 1 is the LLM partner ",
-	            "llm+llm": "Two LLM partners ",
+            "search+search": "Two SearchAgents (v1, or v2 with --partner recognize --convention).",
+            "search+llm": "Chef 0 is a SearchAgent, chef 1 is the move-level LLM partner (GPT "
+                          "picks one of the six moves every step).",
+            "llm+llm": "Two move-level LLM partners.",
+            "search+hybrid-test": "Chef 0 is a SearchAgent, chef 1 is the hybrid agent with a "
+                                  "fake chooser that always takes the first feasible HLA (the "
+                                  "search chef's own choice). No GPT, no API key, no cost: used "
+                                  "to check that the hybrid plays like search+search.",
+            "search+hybrid": "Chef 0 is a SearchAgent, chef 1 is the hybrid agent (v3): GPT "
+                             "chooses the next HLA from the feasible ones, A* refines it into "
+                             "moves. Needs .env (or FAKE_GPT=1 for a free test run).",
+            "hybrid+hybrid": "Two hybrid agents, each with its own GPT chooser (v3).",
         },
         "default": "search+search",
-        "example": "python scripts/play_agents.py --team search+search",
-        "theory": "Multiagent environment with a common goal (AIMA 18.1.2).",
+        "example": "python scripts/play_agents.py --team search+hybrid --partner recognize "
+                   "--convention --layout forced_coordination",
+        "theory": "Multiagent environment with a common goal (AIMA 18.1.2). The hybrid teams use "
+                  "hierarchical planning (AIMA 11.4): GPT chooses a high-level action (HLA) "
+                  "among those whose preconditions hold, and A* refines it into primitive "
+                  "moves; a new HLA is chosen only when the current one is done, no longer "
+                  "applicable or stuck (execution monitoring, AIMA 11.5.3).",
     },
     "algo0": {
         "summary": "Search algorithm used by chef 0 to plan the path to its current job.",

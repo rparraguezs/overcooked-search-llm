@@ -3,9 +3,9 @@
 # The PyPI wheel is still 1.1.0 and fails to import (missing scipy, pulls numpy 2), so we install from source.
 overcooked-ai @ git+https://github.com/HumanCompatibleAI/overcooked_ai.git@739950a079cdaed5a44fcc662efc40244c205d06
 
-# LLM partner (GPT-4 family via OpenAI API)
-openai
-python-dotenv
+# LLM partner and hybrid chooser (GPT-4 family via OpenAI API); versions as installed for v1.0.0
+openai==3.46.0
+python-dotenv==1.2.4
 
 # Saving rendered episodes as GIFs (scripts/watch_episode.py)
-pillow
+pillow==12.3.0

@@ -3,8 +3,10 @@
 Interface:
     choose_subgoal(state, feasible) -> (subgoal_name, info)
     - feasible: names of the HLAs whose preconditions hold right now; choose only from it.
-    - Return one name from feasible. If GPT's answer is not in feasible, return None and
-      set info["invalid"] = True (the agent then applies its fallback).
+    - Return one name from feasible. If GPT's answer is not in feasible, return "wait" and
+      set info["invalid"] = True. An invalid answer is not cached (the same prompt asks GPT
+      again) and is not stored in memory; the next prompt warns GPT that it was not valid.
+      (If "wait" itself is not in feasible, LLMJobAgent falls back to feasible[0].)
     - info must include "tokens" (0 if no API call) and "invalid".
     - Called only when the previous HLA finished or got stuck, not every step.
     - Keep memory (own recent jobs, partner's recent moves/jobs) inside the class; clear it in reset().
@@ -54,7 +56,8 @@ class FakeGPT:
 
 # v3: GPT picks the chef's next sub-goal, A* in LLMJobAgent does the moves. The old LLMPartner stays as v2
 # The agent sets self.mdp (kitchen map) and self.agent_index (which chef) before calling choose_subgoal
-# GPT chooses only from feasible (the jobs possible right now). An answer not in feasible becomes wait and is marked invalid; it is not cached
+# GPT chooses only from feasible (the jobs possible right now). An answer not in feasible is returned as "wait"
+# with info["invalid"] = True; it is not cached and not added to memory, and the next prompt warns GPT about it
 # With FAKE_GPT=1 in the environment, FakeGPT answers instead of the real GPT
 class LLMJobChooser:
 

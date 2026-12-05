@@ -1,4 +1,4 @@
-"""Partner models for SearchAgent (Step 3 of PLAN_GAME_SIDE.md).
+"""Partner models for SearchAgent (v2 coordination rules).
 
 A partner model predicts the other chef's move inside our search. It has the same interface
 as Feride's models in src/agents/search.py (StayPartner, ContinuePartner):
