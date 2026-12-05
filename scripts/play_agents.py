@@ -6,6 +6,7 @@
 #   python scripts/play_agents.py --team search+llm --horizon 30     # chef 1 = LLM (uses API key)
 
 import argparse
+import inspect
 import os
 import sys
 from pathlib import Path
@@ -21,7 +22,8 @@ from src.llm.llm_partner import LLMPartner
 from src.llm.llm_job_agent import LLMJobAgent, FirstFeasibleChooser
 
 LAYOUTS = ["cramped_room", "forced_coordination"]
-TEAMS = ["search+search", "search+llm", "llm+llm", "search+hybrid-test"]
+TEAMS = ["search+search", "search+llm", "llm+llm", "search+hybrid-test",
+         "search+hybrid", "hybrid+hybrid"]
 ALGORITHM_NAMES = ["bfs", "dls", "ids", "astar", "greedy"]
 PARTNER_MODEL_NAMES = ["stay", "continue", "recognize"]
 
@@ -60,11 +62,35 @@ def make_partner_model(args):
         return PlanRecognitionPartner(OvercookedGridworld.from_layout_name(args.layout))
     return PARTNER_MODELS[args.partner]()
 
+#The GPT chooser for the hybrid chefs, from src/llm/job_chooser.py (Feride's part)
+#It is pluggable: any class in that file with a method choose_subgoal(state, feasible) is used.
+#Returns the class, or None if the file has no such class yet
+def find_gpt_chooser():
+    import src.llm.job_chooser as module
+    for obj in vars(module).values():
+        if (inspect.isclass(obj) and obj.__module__ == module.__name__
+                and callable(getattr(obj, "choose_subgoal", None))):
+            return obj
+    return None
+
+#A NEW chooser object for one hybrid chef (each chef keeps its own memory)
+#The model name is passed if the chooser's constructor takes a `model` argument
+def make_gpt_chooser(args):
+    chooser_class = find_gpt_chooser()
+    if chooser_class is None:
+        raise SystemExit(f"Team '{args.team}' is not available yet: src/llm/job_chooser.py has "
+                         f"no chooser class with choose_subgoal(state, feasible).")
+    if "model" in inspect.signature(chooser_class).parameters:
+        return chooser_class(model=args.llm_model)
+    return chooser_class()
+
 #Create the two chefs for args.team as an AgentPair (first agent = chef 0, second = chef 1)
 #search+search: each search agent has its own algorithm (--algo0 / --algo1) and its own
 #partner-model object, so their memories never mix
 #search+llm:    chef 0 = search agent (--algo0), chef 1 = LLM
 #llm+llm:       two LLM chefs
+#search+hybrid: chef 0 = search agent, chef 1 = LLMJobAgent with the GPT chooser
+#hybrid+hybrid: two LLMJobAgents, each with its own GPT chooser
 def build_team(args):
     if args.team == "search+search":
         return AgentPair(SearchAgent(ALGORITHMS[args.algo0], make_partner_model(args),
@@ -80,7 +106,17 @@ def build_team(args):
                                      use_convention=args.convention),
                          LLMJobAgent(ALGORITHMS[args.algo1], make_partner_model(args),
                                      FirstFeasibleChooser(),
-                                     use_convention=args.convention))        
+                                     use_convention=args.convention))
+    if args.team == "search+hybrid":
+        return AgentPair(SearchAgent(ALGORITHMS[args.algo0], make_partner_model(args),
+                                     use_convention=args.convention),
+                         LLMJobAgent(ALGORITHMS[args.algo1], make_partner_model(args),
+                                     make_gpt_chooser(args), use_convention=args.convention))
+    if args.team == "hybrid+hybrid":
+        return AgentPair(LLMJobAgent(ALGORITHMS[args.algo0], make_partner_model(args),
+                                     make_gpt_chooser(args), use_convention=args.convention),
+                         LLMJobAgent(ALGORITHMS[args.algo1], make_partner_model(args),
+                                     make_gpt_chooser(args), use_convention=args.convention))
     return AgentPair(LLMPartner(args.llm_model), LLMPartner(args.llm_model))
 
 
