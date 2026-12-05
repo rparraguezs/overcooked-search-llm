@@ -368,7 +368,15 @@ Coordination:
 | GPT, kitchen map, original prompt | **40 / 40** |
 | Fake chooser (search rules, `FirstFeasibleChooser`) | 40 / 40 |
 
-**v3 at 200 steps:** to be added (not run yet).
+**v3 at 200 steps:** 
+
+v3, 200 steps, recognize + convention, one run each (Cramped Room / Forced Coordination):
+
+| Team | Score | GPT calls | Tokens |
+|---|---|---|---|
+| Search + Search | 120 / 100 | 0 / 0 | 0 / 0 |
+| Search + Hybrid | 120 / 100 | 30 / 91 | 6,619 / 20,911 |
+| Hybrid + Hybrid | 100 / 80 | 63 / 124 | 13,903 / 28,424 |
 
 **Key findings**
 
