@@ -98,8 +98,7 @@ class LLMJobAgent(SearchAgent):
             self.chooser.mdp = self.mdp # the chooser needs the kitchen map
             self.chooser.agent_index = self.agent_index  # and which chef it plays (matters for hybrid+hybrid)
             name, chooser_info = self.chooser.choose_subgoal(state, allowed_names)
-
-            name, chooser_info = self.chooser.choose_subgoal(state, allowed_names)
+            
             if name not in allowed_names: # invalid answer from GPT
                 name = allowed_names[0]   # fallback: the search chef's own choice
                 chooser_info["invalid"] = True
