@@ -1,4 +1,5 @@
-"""Check: the first feasible HLA must equal choose_subtask's choice, at every step of a game."""
+"""Check: the first feasible HLA must equal choose_subtask's choice, at every step of a game.
+Usage (from the project folder):  python -m scripts.check_hla     (expected: 0 mismatches)"""
 import argparse
 from scripts import play_agents as pa
 from src.agents.search import choose_subtask

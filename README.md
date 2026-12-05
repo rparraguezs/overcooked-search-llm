@@ -3,30 +3,46 @@
 CIS 579 Artificial Intelligence, Fall 2026, University of Michigan-Dearborn
 Team: Feride Skender, Roberto Parraguez
 
-A search-based agent and a GPT-4-family LLM play Overcooked-AI as teammates. We compare
-uninformed and informed search strategies as the LLM's partner on two layouts:
+Search agents and a GPT-4-family LLM play Overcooked-AI as teammates, on two layouts:
 **Forced Coordination** (high coordination) and **Cramped Room** (low-coordination control).
+The project is a **3-version study**; each version adds one idea on top of the previous one
+(terms from AIMA 4th edition):
+
+| Version | What it adds | AIMA concepts |
+|---|---|---|
+| **v1** | **Independent search agents.** Each chef is a goal-based agent: it picks a job (sub-goal) and plans its moves with search (BFS, DLS, IDS, A*, greedy). It predicts the partner with the partner model `stay` (the partner never moves) | Goal-based agents (§2.4), problem solving by search (Ch. 3) |
+| **v2** | **+ Coordination rules:** plan recognition of the partner's goal (`--partner recognize`), the convention "chef 0 has priority" (`--convention`), the corrected dish rule, and the stricter own-goal test for `put_onion_in_pot` | Plan recognition and conventions (§18.1.4)\*, goal test IS-GOAL (§3.1) |
+| **v3** | **+ Hybrid LLM agent:** GPT chooses a high-level action (HLA) from the ones whose preconditions hold right now, and A* refines it into moves. **Execution monitoring:** a new HLA is chosen only when the current one is done, no longer applicable, or stuck. Plus: yield (chef 1 gives way when stuck), fallback to the search chef's choice on an invalid answer, a wait rule (wait lasts until the feasible HLAs change), and the kitchen map passed to the chooser | Hierarchical planning: HLAs and refinements (§11.4), execution monitoring (§11.5.3) |
+
+\* Plan recognition and conventions (AIMA §18.1.4) are **beyond the course syllabus**; we use
+them because the v1 agents deadlock in Cramped Room without them (see
+[Conflict Resolution Design](#conflict-resolution-design)).
+
+For comparison, the study also runs a **move-level LLM partner** (`search+llm`, `llm+llm`):
+GPT picks one of the six moves every step, with no search.
 
 ## What's included
-
-This repository is the **level-0 foundation**: a verified environment and tools to see the
-game. The search agents and LLM partner have been done but experiments are still to be built.
 
 | Item | What it gives you | Status |
 |---|---|---|
 | Setup instructions (below) | Python 3.10 + Overcooked-AI 2.0.0 + OpenAI client, with fixes for every issue we hit | ✅ Verified on Linux and Windows |
-| `requirements.txt` | Pinned Overcooked-AI commit plus our dependencies | ✅ |
+| `requirements.txt` | Pinned Overcooked-AI commit plus our dependencies (pinned versions) | ✅ |
 | `scripts/smoke_test.py` | Checks the install, both layouts and the simulator used by search | ✅ |
-| `scripts/watch_episode.py` | Plays one episode and saves it as a GIF (graphics) | ✅ Uses random agents for now |
-| `src/agents/search.py` | Search algorithms (BFS, DLS, IDS, A*, greedy), partner models, jobs, `choose_subtask` (Feride) | ✅ |
-| `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal check (IS-GOAL); corrected dish rule (Roberto) | ✅ |
-| `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4), using held item and pot status, with ambiguity handling (Roberto) | ✅ |
-| `scripts/play_agents.py` | Plays one game between two agents, prints every step, optional GIF (Roberto) | ✅ `search+search`; `search+llm` and `llm+llm` tested with a simulated GPT |
+| `scripts/watch_episode.py` | Plays one episode and saves it as a GIF (graphics) | ✅ Uses random agents |
+| `src/agents/search.py` | Search algorithms (BFS, DLS, IDS, A*, greedy), partner models, jobs, `choose_subtask` (Feride) | ✅ v1 |
+| `src/agents/search_agent.py` | `SearchAgent`: plugs the search code into Overcooked's `Agent` interface; optional convention (`use_convention`); stricter `put_onion_in_pot` goal check (IS-GOAL); corrected dish rule; `refine(state, job)` turns a job into one move (Roberto) | ✅ v1, v2 |
+| `src/agents/partner_models.py` | `PlanRecognitionPartner`: predicts the partner by plan recognition (AIMA §18.1.4), using held item and pot status, with ambiguity handling (Roberto) | ✅ v2 |
+| `src/agents/hla.py` | `feasible_subtasks`: **all** HLAs whose preconditions hold for a chef, in the same order as `choose_subtask` (so the first one is the search chef's own choice) (Roberto) | ✅ v3 |
+| `src/llm/llm_job_agent.py` | `LLMJobAgent`: the hybrid agent. A chooser picks the HLA, the inherited A* refines it; execution monitoring, yield, fallback, wait rule. `FirstFeasibleChooser`: fake chooser for tests (Roberto) | ✅ v3 |
+| `src/llm/job_chooser.py` | `LLMJobChooser`: GPT chooses the HLA from the feasible ones, with the kitchen map, memory of its last sub-goals, and a cache of answers. `FakeGPT` answers instead of GPT when `FAKE_GPT=1` (Feride) | ✅ v3 |
+| `src/llm/llm_partner.py` | `LLMPartner`: move-level LLM. Kitchen as text (`mdp.state_string`) → GPT → one of the six actions; invalid answers played as `stay`; a repeated situation reuses its saved answer | ✅ |
+| `scripts/play_agents.py` | Plays one game between two agents (6 teams), prints every step, optional GIF (Roberto) | ✅ |
 | `scripts/explain_options.py` | Explains every option of `play_agents.py`: values, defaults, examples, AIMA concepts | ✅ |
-| `src/llm/llm_partner.py` | `LLMPartner`: kitchen as text (`mdp.state_string`) → GPT → one of the six actions; invalid answers played as `stay`; a repeated situation reuses its saved answer | ✅ Tested with a simulated GPT |
-| `experiments/`, `results/` | Experiment scripts and their outputs (outputs are git-ignored) | 📁 Empty |
-| `.env.example` | Template for each person's OpenAI key | ✅ |
-| Coordination fixes, experiment runner, metrics | Remaining project pieces | 🔨 To build |
+| `scripts/run_experiments.py` | Runs the whole v1/v2/v3 experiment grid into one CSV (`results/experiments.csv`), resumable | ✅ |
+| `scripts/check_hla.py` | Check: the first feasible HLA equals `choose_subtask`'s choice at every step of a game | ✅ 0 mismatches |
+| `scripts/baseline_snapshot.py` | Saves / compares the scores, nodes and actions of `search+search` (5 algorithms, 2 layouts), to prove a refactor changes nothing | ✅ |
+| `results/` | Outputs: CSV, GIFs (git-ignored) | 📁 |
+| `.env.example` | Template for each person's OpenAI key and model | ✅ |
 
 ## Setup (level 0)
 
@@ -172,24 +188,33 @@ in `results/`, which git ignores.
 ### Play a game: `scripts/play_agents.py`
 
 Plays **one full game between two agents** with our `SearchAgent`, prints every time step
-and can save a GIF. It is the project's entry point for playing; it also plays the LLM teams (`search+llm`, `llm+llm`).
+and can save a GIF. It is the project's entry point for playing; it also plays the LLM teams
+(`search+llm`, `llm+llm`) and the hybrid teams (`search+hybrid-test`, `search+hybrid`,
+`hybrid+hybrid`).
 
 ```bash
 python scripts/play_agents.py                                          # Cramped Room, A* + A*, 200 steps
 python scripts/play_agents.py --layout forced_coordination --algo1 bfs  # mixed team
 python scripts/play_agents.py --partner continue --horizon 300 --gif results/game.gif
-python scripts/play_agents.py --partner recognize                       # best so far: 6 soups
-python scripts/play_agents.py --partner recognize --convention
+python scripts/play_agents.py --partner recognize                       # 6 soups
+python scripts/play_agents.py --partner recognize --convention          # v2: 120
+python scripts/play_agents.py --team search+hybrid-test --partner recognize --convention  # v3 without GPT
 ```
 
 | Option | Values | Default | Meaning |
 |---|---|---|---|
 | `--layout` | `cramped_room`, `forced_coordination` | `cramped_room` | Kitchen to play in |
-| `--team` | `search+search`, `search+llm`, `llm+llm` | `search+search` | Who plays. `search+llm`: chef 0 = search agent, chef 1 = LLM. `llm+llm`: two LLM chefs. LLM teams need `.env` (see API key) |
+| `--team` | 6 teams, see below | `search+search` | Who plays (chef 0 + chef 1). Teams that call GPT need `.env` (see API key) |
+| | `search+search` | | Two search agents (v1 / v2) |
+| | `search+llm` | | Chef 0 = search agent, chef 1 = move-level LLM (GPT picks a move every step) |
+| | `llm+llm` | | Two move-level LLM chefs |
+| | `search+hybrid-test` | | Chef 0 = search agent, chef 1 = hybrid agent with the fake chooser `FirstFeasibleChooser` (no GPT, free; should play like `search+search`) |
+| | `search+hybrid` | | Chef 0 = search agent, chef 1 = hybrid agent: GPT chooses the HLA, A* refines it (v3) |
+| | `hybrid+hybrid` | | Two hybrid agents, each with its own GPT chooser (v3) |
 | `--algo0`, `--algo1` | `bfs`, `dls`, `ids`, `astar`, `greedy` | `astar` | Search algorithm of chef 0 / chef 1 (ignored for an LLM chef) |
 | `--partner` | `stay`, `continue`, `recognize` | `stay` | How each search agent predicts the other chef inside its search. `recognize` = plan recognition (see [Conflict Resolution Design](#conflict-resolution-design)) |
 | `--convention` | flag | off | Apply the convention "lowest index wins ties" inside each search |
-| `--llm-model` | model name | `OPENAI_MODEL` in `.env` | LLM model, for LLM teams only |
+| `--llm-model` | model name | `OPENAI_MODEL` in `.env` | LLM model, for LLM and hybrid teams only |
 | `--horizon` | number | `200` | Time steps to play |
 | `--gif` | file path | none (no GIF) | Save the game as an animated GIF |
 
@@ -207,7 +232,7 @@ How it works (`main()` runs these in order):
 | Function | What it does |
 |---|---|
 | `parse_args` | Reads the options above |
-| `build_team` | `search+search`: two `SearchAgent`s, each with its own algorithm and its **own** partner-model object (`PARTNER_MODELS[name]()`), so their memories never mix. Returns an `AgentPair` (first agent = chef 0) |
+| `build_team` | `search+search`: two `SearchAgent`s, each with its own algorithm and its **own** partner-model object (`PARTNER_MODELS[name]()`), so their memories never mix. Hybrid teams: `LLMJobAgent`s, each with its own chooser object. Returns an `AgentPair` (first agent = chef 0) |
 | `play` | Builds the kitchen (`OvercookedGridworld.from_layout_name`) and the game (`OvercookedEnv.from_mdp(horizon)`), then `env.get_rollouts(team, num_games=1)`. **Overcooked runs the loop**: it gives each agent its index and the kitchen, calls `reset()`, then calls both agents' `action(state)` every step |
 | `print_summary` | One line per step from the trajectories: each chef's type, action (`Action.to_char`: ↑ ↓ → ← stay interact) and nodes expanded (from `step_info`), plus the running score |
 | `save_gif` | Draws every state with Overcooked's `StateVisualizer` (headless pygame) and saves the GIF |
@@ -264,20 +289,133 @@ python testing/overcooked_test.py      # expected: Ran 53 tests ... OK
 For a guided tour of the API, see the official
 [Overcooked Tutorial notebook](https://github.com/HumanCompatibleAI/overcooked_ai/blob/master/Overcooked%20Tutorial.ipynb).
 
+## Running the experiments
+
+`scripts/run_experiments.py` plays every game of the study (v1, v2, v3 × both layouts, A* for
+both chefs) through `build_team()` and `play()` of `play_agents.py`, and appends one row per
+game to `results/experiments.csv`. The grid is the `VERSIONS` list at the top of the file.
+
+```bash
+python scripts/run_experiments.py --dry-run          # list the games and bound the GPT calls; plays nothing
+python scripts/run_experiments.py --no-gpt           # only teams that never call GPT (free)
+python scripts/run_experiments.py                    # everything (GPT teams cost money)
+python scripts/run_experiments.py --versions v3 --layouts forced_coordination --repeats 5
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--versions` | `v1 v2 v3` | Versions to run |
+| `--layouts` | both | Layouts to run |
+| `--teams` | all | Only these teams |
+| `--repeats` | `3` | Games per GPT team (GPT is not deterministic). `search+search` is deterministic and runs once |
+| `--horizon` | `200` | Time steps per game |
+| `--llm-model` | `OPENAI_MODEL` in `.env` | GPT model |
+| `--dry-run` | off | List the games, play nothing |
+| `--no-gpt` | off | Skip every team that calls GPT |
+| `--force` | off | Play again games already in the CSV |
+
+- **Same game, several labels:** `llm+llm` ignores the search options, so it is the same game
+  in v1 and v2; `search+search` has the same options in v2 and v3. Each is played once and
+  written once per version (column `note` says `same game as ...`).
+- **Resume:** rows are written as soon as each game ends. Running the same command again skips
+  the games already in the CSV, so an interrupted batch continues where it stopped.
+- **CSV columns:** `version, team, layout, horizon, repeat, partner, convention, score, soups`,
+  then per chef (`chef0_...`, `chef1_...`): `kind` (search / llm / hybrid), `gpt_calls`,
+  `tokens`, `invalid` (answers not in the allowed list), `nodes` (search nodes expanded); then
+  `seconds, note, timestamp`. GPT columns are empty for a search chef, `nodes` for an LLM chef.
+- A summary per version is printed at the end: mean score [min-max], GPT calls, tokens.
+- The API key is never printed (it is masked in error messages).
+
+**Testing the GPT chooser without cost: `FAKE_GPT=1`.** With this environment variable,
+`LLMJobChooser` uses `FakeGPT`, which answers with the most useful feasible job (deliver,
+get soup, start cooking, ...) and 0 tokens, so no API call is made and nothing is charged.
+`FAKE_GPT_NOISE=0.2` makes it pick a random feasible job 20% of the time. A `.env` is still
+needed, because the chooser reads `OPENAI_MODEL` and builds the OpenAI client before replacing
+it, but the placeholder key from `.env.example` is enough.
+
+```bash
+FAKE_GPT=1 python scripts/play_agents.py --team search+hybrid --partner recognize --convention
+# Windows PowerShell:
+$env:FAKE_GPT=1; python scripts/play_agents.py --team search+hybrid --partner recognize --convention
+Remove-Item Env:FAKE_GPT       # back to the real GPT
+```
+
+Do not run `run_experiments.py` with `FAKE_GPT=1` on the real CSV: the CSV does not record it,
+so the fake rows would look like GPT results (use `--teams` and a copy of the CSV, or delete
+those rows afterwards).
+
+## Results
+
+Only measured numbers. 200 steps, A* for both chefs, one run each, unless noted.
+
+**Score (points; one soup = 20)**, Cramped Room / Forced Coordination:
+
+| Team | v1 (independent) | v2 (+ coordination rules) |
+|---|---|---|
+| Search+Search | 20 / 100 | **120 / 100** |
+| Search+LLM (move-level) | 0 / 0 | 20 / 0 |
+| LLM+LLM (move-level) | 0 / 0 | 0 / 0 (same game as v1) |
+
+v2 cut the Cramped Room search effort from **51,725 to 11,828 nodes** (both chefs together)
+and from **15.8 s to 4.3 s**.
+
+**Hybrid agent (v3), 100 steps, `--partner recognize --convention`**, Cramped Room / Forced
+Coordination:
+
+| Chooser | Score |
+|---|---|
+| GPT, no kitchen map, original prompt | 0 / 40 |
+| GPT, kitchen map, original prompt | **40 / 40** |
+| Fake chooser (search rules, `FirstFeasibleChooser`) | 40 / 40 |
+
+**v3 at 200 steps:** 
+
+v3, 200 steps, recognize + convention, one run each (Cramped Room / Forced Coordination):
+
+| Team | Score | GPT calls | Tokens |
+|---|---|---|---|
+| Search + Search | 120 / 100 | 0 / 0 | 0 / 0 |
+| Search + Hybrid | 120 / 100 | 30 / 91 | 6,619 / 20,911 |
+| Hybrid + Hybrid | 100 / 80 | 63 / 124 | 13,903 / 28,424 |
+
+**Key findings**
+
+- **The move-level LLM freezes.** It behaves as a simple reflex agent (AIMA §2.4.2) caught in a
+  loop: the same situation gives the same prompt, the prompt gets the cached answer, the
+  answer does not change the state, so the next prompt is the same again.
+- **Giving GPT the kitchen map was the decisive fix** for the hybrid agent: Cramped Room went
+  from 0 to 40, matching the fake chooser that follows the search rules.
+
+## Branches
+
+| Branch | What it holds |
+|---|---|
+| `main` | Final version (v1, v2, v3) |
+| `experiment/llm-jobs` | First hybrid agent, built with Claude Code; source of the earlier 400-step GPT results |
+| `experiment/llm-memory` | Move-level LLM prompt variants with memory |
+| `prompt-v2` | Prompt ablation; not used in the final version |
+
 ## Repository structure
 
 ```
-scripts/smoke_test.py   environment check (run this first)
-scripts/watch_episode.py  play one episode and save it as a GIF
-scripts/play_agents.py  play one game between two agents (step log + optional GIF)
-scripts/explain_options.py  explains every option of play_agents.py
-src/agents/search.py    search algorithms, partner models, jobs (choose_subtask)
-src/agents/search_agent.py  SearchAgent: Overcooked Agent built on the search code
+scripts/smoke_test.py         environment check (run this first)
+scripts/watch_episode.py      play one episode and save it as a GIF
+scripts/play_agents.py        play one game between two agents (step log + optional GIF)
+scripts/explain_options.py    explains every option of play_agents.py
+scripts/run_experiments.py    runs the v1/v2/v3 experiment grid into results/experiments.csv
+scripts/check_hla.py          check: first feasible HLA == choose_subtask (python -m scripts.check_hla)
+scripts/baseline_snapshot.py  save / compare search+search behavior (python -m scripts.baseline_snapshot)
+src/agents/search.py          search algorithms, partner models, jobs (choose_subtask)
+src/agents/search_agent.py    SearchAgent: Overcooked Agent built on the search code
 src/agents/partner_models.py  PlanRecognitionPartner (plan recognition, AIMA 18.1.4)
-src/llm/                LLM partner: state-to-text, prompt, OpenAI call
-experiments/            scripts that run pairings and layouts
-results/                experiment outputs (ignored by git)
+src/agents/hla.py             feasible_subtasks: the HLAs whose preconditions hold (AIMA 11.4)
+src/llm/llm_partner.py        move-level LLM partner: state as text -> GPT -> one move
+src/llm/llm_job_agent.py      LLMJobAgent: hybrid agent (chooser picks the HLA, A* refines it)
+src/llm/job_chooser.py        LLMJobChooser: GPT chooses the HLA; FakeGPT for FAKE_GPT=1
+results/                      experiment outputs: CSV, GIFs (ignored by git)
 ```
+
+The experiment runner lives in `scripts/`, so there is no separate `experiments/` folder.
 
 ## How our code interacts with Overcooked-AI
 
@@ -288,9 +426,9 @@ application uses an SDK without changing the system behind it.
 | Part | Location | Changed by |
 |---|---|---|
 | The game: rules, layouts, simulator | `overcooked_ai_py` (installed in `.venv`) | Nobody, read-only |
-| Search agents | `src/agents/` | Us |
-| LLM partner | `src/llm/llm_partner.py` | Us |
-| Experiment runs and results | `experiments/`, `results/` | Us |
+| Search agents, HLAs | `src/agents/` | Us |
+| LLM partner, hybrid agent, GPT chooser | `src/llm/` | Us |
+| Experiment runner and results | `scripts/run_experiments.py`, `results/` | Us |
 
 ### The plug-in point: the `Agent` interface
 
@@ -438,15 +576,13 @@ Notes:
   second): those are **dynamic**, since the world keeps moving while a slow LLM deliberates.
   This is why the project uses Overcooked-AI.
 
-### Still open
+### Decided along the way
 
-- ~~How the search agent predicts the partner's move inside its search tree (the partner
-  model).~~ Addressed by plan recognition, see
-  [Conflict Resolution Design](#conflict-resolution-design).
-- Whether the search treats states that differ only in `timestep` as the same node (see
-  [State Representation](#state-representation)). Current implementation: same node
-  (`StateKey`, i.e. a **graph search** that checks for **redundant paths**, AIMA 4th ed.
-  §3.3.3).
+- How the search agent predicts the partner's move inside its search tree (the partner
+  model): plan recognition, see [Conflict Resolution Design](#conflict-resolution-design).
+- States that differ only in `timestep` are the same search node (see
+  [State Representation](#state-representation)): `StateKey`, i.e. a **graph search** that
+  checks for **redundant paths**, AIMA 4th ed. §3.3.3.
 
 ## Conflict Resolution Design
 
@@ -557,8 +693,8 @@ python scripts/play_agents.py --partner stay                      # baseline (pr
 
 Changes on top of the initial design, in the order they were made (all 2026-11-14):
 
-1. **Stricter goal check (IS-GOAL) for `put_onion_in_pot`** (local override in `SearchAgent._own_goal`,
-   to be discussed with the owner of `search.py`). The original goal check, the job's **IS-GOAL** method that defines its **goal states** (AIMA §3.1),
+1. **Stricter goal check (IS-GOAL) for `put_onion_in_pot`** (`SearchAgent._own_goal`; part of
+   the final v2 design, `search.py` is unchanged). The original goal check, the job's **IS-GOAL** method that defines its **goal states** (AIMA §3.1),
    "hands empty and the pot total increased", checks a **team** outcome: in a chef's
    imagination the *partner's* onion could satisfy it while the chef just dropped its own
    onion on a counter. This free-riding caused a "politeness" livelock. The new test also
@@ -566,8 +702,8 @@ Changes on top of the initial design, in the order they were made (all 2026-11-1
 2. **Conflict definition corrected:** the convention applies only when **both** chefs move.
 3. **Option A:** candidate targets use pot status.
 4. **Option B:** chef 1 yields to any plausible move of chef 0 when recognition is ambiguous.
-5. **Dish rule** (local override in `SearchAgent._dish_rule`, to be discussed with the owner of
-   `search.py`). `choose_subtask` only sent an empty-handed chef to get a dish if no dish was
+5. **Dish rule** (`SearchAgent._dish_rule`; part of the final v2 design, `search.py` is
+   unchanged). `choose_subtask` only sent an empty-handed chef to get a dish if no dish was
    "taken", and counted a dish **lying on a counter** as taken, so in Forced Coordination the
    chef at the pots never collected the dish its partner handed over. Corrected rule, based
    on giving each chef only jobs it can complete from its own area (cf. **applicable**
@@ -633,18 +769,16 @@ affect Cramped Room (same scores as above).
   to the same plans. Coordination there is about **task sequencing** (handoffs), while in
   Cramped Room it is about **sharing space**, where plan recognition is decisive.
 
-### Next
+### Still open
 
-- Discuss with the owner of `search.py` whether the corrected dish rule (`_dish_rule`) moves
-  into `choose_subtask`.
-- Discuss with the owner of `search.py` whether to keep `continue` as a second baseline or
-  remove it from `play_agents.py`.
-- Discuss with the owner of `search.py` whether the stricter `put_onion_in_pot` goal check
-  moves into `search.py`.
-- ~~Compare the other search algorithms (BFS, DLS, IDS, Greedy) with this design (Step 4).~~  Done for Cramped Room: see the five-algorithm results under [Play a game](#play-a-game-scriptsplay_agentspy).
-- Compare the five algorithms on Forced Coordination.
-- Fix or report the DLS deadlock and the IDS/greedy swap livelock in Cramped Room (`--convention` does not resolve them).
-- LLM partner: a repeated situation reuses GPT's earlier answer, so the chef can get stuck when that answer has no effect. Planned fix: tell GPT when its last action changed nothing.
+- Run v3 (`search+hybrid`, `hybrid+hybrid`) at 200 steps with repeats and add it to
+  [Results](#results).
+- Report the five algorithms on Forced Coordination (the README only reports Cramped Room).
+- Fix or report the DLS deadlock and the IDS/greedy swap livelock in Cramped Room
+  (`--convention` does not resolve them).
+- Move-level LLM partner: a repeated situation reuses GPT's earlier answer, so the chef freezes
+  when that answer has no effect. Prompt variants with memory are on `experiment/llm-memory`
+  (not in `main`).
 - Measure whether the full 36 joint actions per step are ever needed.
 
 ## State Representation
@@ -758,7 +892,7 @@ Edit `build_team()` in `scripts/watch_episode.py`, put your agent in one of the 
 then run `python scripts/watch_episode.py` and open the GIF in `results/`. Keep
 `scripts/smoke_test.py` passing.
 
-Any new script in `scripts/` or `experiments/` that imports from `src/` needs the same
+Any new script in `scripts/` that imports from `src/` needs the same
 three lines at the top that `watch_episode.py` has:
 
 ```python
@@ -772,7 +906,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 - `git pull` before you start and `git push` when a piece works; keep commits small.
 - If you change `requirements.txt`, tell your teammate so they rerun the install.
 - `results/` and `.env` are git-ignored. Share a result you want to keep by saving a
-  summary elsewhere (for example `experiments/`), never by committing your `.env`.
+  summary elsewhere (for example a release asset or the report), never by committing your
+  `.env`.
 - To avoid conflicts, agree on who edits which file; separate files per agent help.
 
 ## Overcooked-AI pieces we will use
