@@ -353,17 +353,32 @@ those rows afterwards).
 ## Results
 
 Only measured numbers. 200 steps, A* for both chefs, one run each, unless noted.
+The v1/v2/v3 grid comes from one run of
+`python scripts/run_experiments.py --repeats 1 --gif` (5 Dec 2026, `gpt-4o`), so every
+score below has a GIF of the same game in `results/gifs/` (the `gif` column of
+`results/experiments.csv`).
 
 **Score (points; one soup = 20)**, Cramped Room / Forced Coordination:
 
-| Team | v1 (independent) | v2 (+ coordination rules) |
-|---|---|---|
-| Search+Search | 20 / 100 | **120 / 100** |
-| Search+LLM (move-level) | 0 / 0 | 20 / 0 |
-| LLM+LLM (move-level) | 0 / 0 | 0 / 0 (same game as v1) |
+| Team | v1 (independent) | v2 (+ coordination rules) | v3 (+ hybrid LLM) |
+|---|---|---|---|
+| Search+Search | 20 / 100 | **120 / 100** | 120 / 100 (same game as v2) |
+| Search+LLM | 0 / 0 (move-level) | 20 / 0 (move-level) | **120 / 100** (hybrid) |
+| LLM+LLM | 0 / 0 (move-level) | 0 / 0 (same game as v1) | **120 / 100** (hybrid) |
 
 v2 cut the Cramped Room search effort from **51,725 to 11,828 nodes** (both chefs together)
 and from **15.8 s to 4.3 s**.
+
+**GPT cost of v3** (both chefs together), Cramped Room / Forced Coordination:
+
+| Team | GPT calls | Tokens | Invalid answers |
+|---|---|---|---|
+| Search + Hybrid | 27 / 91 | 5,934 / 20,911 | 0 / 0 |
+| Hybrid + Hybrid | 66 / 200 | 14,592 / 46,034 | 1 / 0 |
+
+GPT is not deterministic: an earlier v3 run of Hybrid + Hybrid (same code, no GIFs) scored
+100 / 80 with 63 / 124 calls. The search teams and the cached move-level LLM gave identical
+results in both runs.
 
 **Hybrid agent (v3), 100 steps, `--partner recognize --convention`**, Cramped Room / Forced
 Coordination:
@@ -374,17 +389,12 @@ Coordination:
 | GPT, kitchen map, original prompt | **40 / 40** |
 | Fake chooser (search rules, `FirstFeasibleChooser`) | 40 / 40 |
 
-**v3 at 200 steps:** 
-
-v3, 200 steps, recognize + convention, one run each (Cramped Room / Forced Coordination):
-
-| Team | Score | GPT calls | Tokens |
-|---|---|---|---|
-| Search + Search | 120 / 100 | 0 / 0 | 0 / 0 |
-| Search + Hybrid | 120 / 100 | 30 / 91 | 6,619 / 20,911 |
-| Hybrid + Hybrid | 100 / 80 | 63 / 124 | 13,903 / 28,424 |
-
 **Key findings**
+
+- **The hybrid agent turns the LLM into a working teammate.** In v3 both LLM teams reach the
+  search team's score (120 / 100); in v1 and v2 two LLM chefs scored 0. The hybrid matches the
+  search rules but does not beat them: A* plans the moves either way, and GPT's job choices
+  are about as good as the hand-written rules.
 
 - **The move-level LLM freezes.** It behaves as a simple reflex agent (AIMA §2.4.2) caught in a
   loop: the same situation gives the same prompt, the prompt gets the cached answer, the
@@ -777,8 +787,7 @@ affect Cramped Room (same scores as above).
 
 ### Still open
 
-- Run v3 (`search+hybrid`, `hybrid+hybrid`) at 200 steps with repeats and add it to
-  [Results](#results).
+- Repeat the v3 GPT runs (`--repeats 3`) and report mean and range in [Results](#results).
 - Report the five algorithms on Forced Coordination (the README only reports Cramped Room).
 - Fix or report the DLS deadlock and the IDS/greedy swap livelock in Cramped Room
   (`--convention` does not resolve them).
