@@ -418,8 +418,10 @@ def choose_subtask(state, kitchen, our_chef):
  
     #Where our chef can get things
     my_pots = reachable(pots)
-    onion_sources = reachable(kitchen.get_onion_dispenser_locations()) | \
-        reachable(p for p, n in counter_items.items() if n == "onion")
+    onion_sources = reachable(kitchen.get_onion_dispenser_locations())
+    # Counter onions only count if this chef can reach a pot (stops the take-back loop in forced_coordination)
+    if my_pots:
+        onion_sources |= reachable(p for p, n in counter_items.items() if n == "onion")
     dish_sources = reachable(kitchen.get_dish_dispenser_locations()) | \
         reachable(p for p, n in counter_items.items() if n == "dish")
     serving = reachable(kitchen.get_serving_locations())
@@ -439,7 +441,13 @@ def choose_subtask(state, kitchen, our_chef):
         if soup_on_the_way and not dish_taken and dish_sources:
             return job_pickup(our_chef, "dish", dish_sources)
         if pot_needs_onion and onion_sources:
-            return job_pickup(our_chef, "onion", onion_sources)
+            job = job_pickup(our_chef, "onion", onion_sources)
+            # No pot on our side: the onion must come from a dispenser, not the one waiting on the counter
+            if not my_pots:
+                dispensers = set(kitchen.get_onion_dispenser_locations())
+                job.is_goal = lambda s, r: (held_item(s.players[our_chef]) == "onion"
+                                            and front_tile(s.players[our_chef]) in dispensers)
+            return job
         return job_idle(state, kitchen, our_chef, my_region)
  
     #Holding an onion. into a pot that needs one, else hand it over or put it down
