@@ -84,16 +84,17 @@ Run `python scripts/explain_options.py` for a full explanation of each option.
 `run_experiments.py` writes one row per game to `results/experiments.csv`, the data behind the
 report. Teams with GPT cost money; `--no-gpt` runs only the free teams.
 
-> **Note.** The runner skips games that are already in `results/experiments.csv`. `--force` plays
-> them again but **adds** a second row for each game instead of replacing it, so start from an
-> empty file to reproduce our results. Games run with `FAKE_GPT=1` are written to the same file and
-> look like real games with 0 GPT calls: use them only for testing, and delete those rows (or the
-> file) before a real run.
+> **Note.** `results/experiments.csv` holds our 10-run results, the data behind the report. The
+> runner skips games that are already in that file, so to reproduce the experiments, first move it
+> aside (`mv results/experiments.csv results/experiments_ours.csv`; on Windows use `move`), then run
+> the runner to write a fresh file. `--force` plays games again but **adds** a second row for each
+> game instead of replacing it. Games run with `FAKE_GPT=1` are written to the same file and look
+> like real games with 0 GPT calls: use them only for testing, and delete those rows before a real run.
 
 ## Results
 
 Mean score over 10 games (one soup = 20 points), Cramped Room / Forced Coordination. Details are
-in the report.
+in the report. The raw data is in `results/experiments.csv`.
 
 | Team | v1 | v2 | v3 |
 |---|---|---|---|
