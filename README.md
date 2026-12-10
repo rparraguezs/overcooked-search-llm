@@ -79,6 +79,12 @@ Run `python scripts/explain_options.py` for a full explanation of each option.
 `run_experiments.py` writes one row per game to `results/experiments.csv`, the data behind the
 report. Teams with GPT cost money; `--no-gpt` runs only the free teams.
 
+> **Note.** The runner skips games that are already in `results/experiments.csv`. `--force` plays
+> them again but **adds** a second row for each game instead of replacing it, so start from an
+> empty file to reproduce our results. Games run with `FAKE_GPT=1` are written to the same file and
+> look like real games with 0 GPT calls: use them only for testing, and delete those rows (or the
+> file) before a real run.
+
 ## Results
 
 Mean score over 10 games (one soup = 20 points), Cramped Room / Forced Coordination. Details are
@@ -116,3 +122,32 @@ src/llm/llm_partner.py        move-level LLM chef
 src/llm/llm_job_agent.py      hybrid chef
 src/llm/job_chooser.py        GPT job chooser
 ```
+
+## AI theory behind the agents
+
+The agents follow Russell and Norvig, *Artificial Intelligence: A Modern Approach* (4th ed.).
+
+| Concept | AIMA | Where in the code |
+|---|---|---|
+| Task environment: fully observable, multiagent, deterministic, sequential, static, discrete, known | §2.3 | the whole design |
+| Goal-based agent with a world model (the search chef) | §2.4.4 | `src/agents/search_agent.py` |
+| Simple reflex agent (the move-level LLM chef) | §2.4.2 | `src/llm/llm_partner.py` |
+| Model-based agent with internal state (the hybrid chef's memory) | §2.4.3 | `src/llm/llm_job_agent.py`, `src/llm/job_chooser.py` |
+| Problem formulation: states, actions, transition model, goal test | §3.1 | `src/agents/search_agent.py` (`refine()`) |
+| Uninformed search: BFS, DLS, IDS | §3.4 | `src/agents/search.py` |
+| Informed search: A* and greedy best-first, Manhattan-distance heuristic | §3.5, §3.6 | `src/agents/search.py` |
+| Preconditions and goal tests (the job rules) | §11.1, §3.1.1 | `src/agents/search.py`, `src/agents/hla.py` |
+| Hierarchical planning: high-level actions refined by search | §11.4 | `src/agents/hla.py`, `src/llm/llm_job_agent.py` |
+| Execution monitoring and replanning | §11.5 | `src/llm/llm_job_agent.py` |
+| Plan recognition and conventions (beyond the CIS 579 syllabus) | §18.1.4 | `src/agents/partner_models.py`, `src/agents/search_agent.py` |
+
+## References
+
+- **Overcooked-AI**: the game environment, a benchmark for cooperative human-AI tasks developed by the
+  Center for Human-Compatible AI (CHAI) at UC Berkeley. We use it as a library, unmodified, under its MIT
+  License. https://github.com/HumanCompatibleAI/overcooked_ai
+- Carroll, M., Shah, R., Ho, M. K., Griffiths, T. L., Seshia, S. A., Abbeel, P., and Dragan, A. (2019).
+  [On the Utility of Learning about Humans for Human-AI Coordination](https://arxiv.org/abs/1910.05789).
+  NeurIPS 2019. The paper behind Overcooked-AI.
+- Russell, S., and Norvig, P. (2021). *Artificial Intelligence: A Modern Approach* (4th ed.). Pearson.
+- OpenAI GPT-4o, used through the OpenAI API by the LLM and hybrid chefs.
