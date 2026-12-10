@@ -17,6 +17,9 @@ We build them with search and GPT, with no training, in three versions:
 Requires Python **3.10** and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 If you received a zip, unzip it, open a terminal in the project folder and skip the first two lines.
 
+If you use conda, run `conda deactivate` first (repeat until no environment is active), so the
+project's `.venv` isn't mixed with a conda environment.
+
 **macOS / Linux**
 
 ```bash
