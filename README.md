@@ -17,9 +17,6 @@ We build them with search and GPT, with no training, in three versions:
 Requires Python **3.10** and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 If you received a zip, unzip it, open a terminal in the project folder and skip the first two lines.
 
-If you use conda, run `conda deactivate` first (repeat until no environment is active), so the
-project's `.venv` isn't mixed with a conda environment.
-
 **macOS / Linux**
 
 ```bash
@@ -47,6 +44,11 @@ copy .env.example .env
 
 To use GPT, put your `OPENAI_API_KEY` in `.env`. Without a key, add `FAKE_GPT=1` before a
 command to use a simulated chooser instead.
+
+Before running anything, check that your prompt shows `(.venv)`. If you use Anaconda and see
+`(base)`, run `conda deactivate` first, then `source .venv/bin/activate` (Windows:
+`.venv\Scripts\activate`). Otherwise Python may use Anaconda's packages and fail with an error
+about `np.Inf`.
 
 Check the install with `python scripts/smoke_test.py`; the last line should be `Smoke test passed.`
 
@@ -142,7 +144,7 @@ The agents follow Russell and Norvig, *Artificial Intelligence: A Modern Approac
 | Preconditions and goal tests (the job rules) | §11.1, §3.1.1 | `src/agents/search.py`, `src/agents/hla.py` |
 | Hierarchical planning: high-level actions refined by search | §11.4 | `src/agents/hla.py`, `src/llm/llm_job_agent.py` |
 | Execution monitoring and replanning | §11.5 | `src/llm/llm_job_agent.py` |
-| Plan recognition and conventions (beyond the CIS 579 syllabus) | §18.1.4 | `src/agents/partner_models.py`, `src/agents/search_agent.py` |
+| Plan recognition and conventions | §18.1.4 | `src/agents/partner_models.py`, `src/agents/search_agent.py` |
 
 ## References
 
