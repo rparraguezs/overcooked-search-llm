@@ -3,43 +3,19 @@
 CIS 579 Artificial Intelligence, Fall 2026, University of Michigan-Dearborn
 Team: Feride Skender, Roberto Parraguez
 
-A search-based agent and a GPT-4-family LLM play Overcooked-AI as teammates. We compare
-uninformed and informed search strategies as the LLM's partner on two layouts:
-**Forced Coordination** (high coordination) and **Cramped Room** (low-coordination control).
+Two chefs share one kitchen and one score in [Overcooked-AI](https://github.com/HumanCompatibleAI/overcooked_ai).
+We build them with search and GPT, with no training, in three versions:
 
-## What's included
+| Version | What it adds |
+|---|---|
+| **v1** | Search chefs: each picks a job with rules and plans its moves with search (BFS, DLS, IDS, A*, greedy best-first) |
+| **v2** | Coordination rules: predicting the partner's goal and "chef 0 goes first" |
+| **v3** | Hybrid chef: GPT picks the next job and A* plans the moves |
 
-This repository is the **level-0 foundation**: a verified environment and tools to see the
-game. The project's own logic (search agents, LLM partner, experiments) is still to be built.
+## Setup
 
-| Item | What it gives you | Status |
-|---|---|---|
-| Setup instructions (below) | Python 3.10 + Overcooked-AI 2.0.0 + OpenAI client, with fixes for every issue we hit | ✅ Verified on Linux and Windows |
-| `requirements.txt` | Pinned Overcooked-AI commit plus our dependencies | ✅ |
-| `scripts/smoke_test.py` | Checks the install, both layouts and the simulator used by search | ✅ |
-| `scripts/watch_episode.py` | Plays one episode and saves it as a GIF (graphics) | ✅ Uses random agents for now |
-| `src/agents/`, `src/llm/` | Python packages where our code goes | 📁 Empty, ready for code |
-| `experiments/`, `results/` | Experiment scripts and their outputs (outputs are git-ignored) | 📁 Empty |
-| `.env.example` | Template for each person's OpenAI key | ✅ |
-| Search agents, partner model, LLM partner, experiment runner, metrics | The project itself | 🔨 To build |
-
-## Setup (level 0)
-
-Overcooked-AI requires **Python 3.10** (`requires-python = ">=3.10,<3.11"` in its
-`pyproject.toml`). The repository is at version 2.0.0, but PyPI still serves 1.1.0, which fails
-to import. We therefore install from a pinned commit of the
-[official repository](https://github.com/HumanCompatibleAI/overcooked_ai), using `uv` as the
-official README recommends.
-
-### Option A: uv (recommended)
-
-Project repository: **https://github.com/rparraguezs/overcooked-search-llm** (private; ask
-Roberto for a collaborator invite).
-
-Install uv first if `uv --version` fails: see
-[uv installation](https://docs.astral.sh/uv/getting-started/installation/).
-Run `git clone` from the folder that should *contain* the project; it creates
-`overcooked-search-llm/` for you.
+Requires Python **3.10** and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+If you received a zip, unzip it, open a terminal in the project folder and skip the first two lines.
 
 **macOS / Linux**
 
@@ -50,142 +26,69 @@ uv python install 3.10
 uv venv --python 3.10 .venv
 source .venv/bin/activate
 uv pip install -r requirements.txt
+cp .env.example .env
 ```
 
-**Windows (PowerShell, also the default VS Code terminal)**
+**Windows (PowerShell)**
 
 ```powershell
-# Once per machine: install uv (then open a new terminal)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-
-# Once per machine: Overcooked-AI has file names longer than Windows' 260-char limit
 git config --global core.longpaths true
-
 git clone https://github.com/rparraguezs/overcooked-search-llm.git
 cd overcooked-search-llm
 uv python install 3.10
 uv venv --python 3.10 .venv
 .venv\Scripts\activate
 uv pip install -r requirements.txt
+copy .env.example .env
 ```
 
-You do **not** need to download Python yourself: `uv python install 3.10` fetches it. (If you
-install it manually anyway, note that 3.10.11 is the last 3.10 release with Windows/macOS
-installers on python.org.)
+To use GPT, put your `OPENAI_API_KEY` in `.env`. Without a key, add `FAKE_GPT=1` before a
+command to use a simulated chooser instead.
 
-### Option B: conda
+Check the install with `python scripts/smoke_test.py`; the last line should be `Smoke test passed.`
+
+## Run
 
 ```bash
-conda create -n overcooked python=3.10 -y
-conda activate overcooked
-pip install -r requirements.txt    # Windows: run `git config --global core.longpaths true` first
+python scripts/play_agents.py --partner recognize --convention                      # v2, two search chefs
+python scripts/play_agents.py --team search+hybrid --partner recognize --convention  # v3 (uses GPT)
+python scripts/run_experiments.py --repeats 10                                       # all results in the report
 ```
 
-### VS Code
+Options of `play_agents.py`:
 
-1. Open the project folder: `code .` from the project root, or **File → Open Folder**.
-2. **Ctrl+Shift+P → Python: Select Interpreter →** `.venv\Scripts\python.exe` (Windows) or
-   `.venv/bin/python` (macOS/Linux).
-3. New terminals (**Ctrl+`**) then activate `.venv` automatically. To activate by hand, use
-   the command for the terminal's shell:
+| Option | Values | Default | Meaning |
+|---|---|---|---|
+| `--layout` | `cramped_room`, `forced_coordination` | `cramped_room` | Kitchen to play in |
+| `--team` | 6 teams, see below | `search+search` | Who plays (chef 0 + chef 1). Teams that call GPT need `.env` (see Setup) |
+| | `search+search` | | Two search agents (v1 / v2) |
+| | `search+llm` | | Chef 0 = search agent, chef 1 = move-level LLM (GPT picks a move every step) |
+| | `llm+llm` | | Two move-level LLM chefs |
+| | `search+hybrid-test` | | Chef 0 = search agent, chef 1 = hybrid agent with the fake chooser `FirstFeasibleChooser` (no GPT, free; should play like `search+search`) |
+| | `search+hybrid` | | Chef 0 = search agent, chef 1 = hybrid agent: GPT chooses the HLA, A* refines it (v3) |
+| | `hybrid+hybrid` | | Two hybrid agents, each with its own GPT chooser (v3) |
+| `--algo0`, `--algo1` | `bfs`, `dls`, `ids`, `astar`, `greedy` | `astar` | Search algorithm of chef 0 / chef 1 (ignored for an LLM chef) |
+| `--partner` | `stay`, `continue`, `recognize` | `stay` | How each search agent predicts the other chef inside its search. `recognize` = plan recognition (v2) |
+| `--convention` | flag | off | Apply the convention "lowest index wins ties" inside each search |
+| `--llm-model` | model name | `OPENAI_MODEL` in `.env` | LLM model, for LLM and hybrid teams only |
+| `--horizon` | number | `200` | Time steps to play |
+| `--gif` | file path | none (no GIF) | Save the game as an animated GIF |
 
-| Terminal shell | Activate command |
-|---|---|
-| PowerShell (Windows default) | `.venv\Scripts\activate` |
-| Command Prompt (cmd) | `.venv\Scripts\activate.bat` |
-| Git Bash | `source .venv/Scripts/activate` |
-| macOS / Linux | `source .venv/bin/activate` |
+Run `python scripts/explain_options.py` for a full explanation of each option.
 
-You know it worked when the prompt starts with `(.venv)`.
+`run_experiments.py` writes one row per game to `results/experiments.csv`, the data behind the
+report. Teams with GPT cost money; `--no-gpt` runs only the free teams.
 
-### Troubleshooting
+## Results
 
-| Error | Cause | Fix |
-|---|---|---|
-| `uv` is not recognized | uv not installed, or terminal opened before installing | Install uv (command above), then open a **new** terminal |
-| `source` is not recognized | `source` is the macOS/Linux command | Windows PowerShell: `.venv\Scripts\activate` |
-| "running scripts is disabled on this system" | Windows PowerShell execution policy | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once. Company laptop that refuses it: `Set-ExecutionPolicy -Scope Process Bypass` (current terminal only), or use a cmd terminal with `.venv\Scripts\activate.bat` |
-| `Filename too long` / `Could not reset index file` during install | Overcooked-AI's demo assets exceed Windows' 260-character path limit | `git config --global core.longpaths true`, then retry. If it persists: `$env:UV_CACHE_DIR = "C:\uvc"` and retry |
-| `code` is not recognized | VS Code's command-line launcher is not on PATH | In VS Code: **Ctrl+Shift+P → Shell Command: Install 'code' command in PATH**, or use File → Open Folder |
-| `ModuleNotFoundError: No module named 'scipy'` | Overcooked-AI was installed from PyPI (`pip install overcooked-ai`, old 1.1.0) | Uninstall it and use `uv pip install -r requirements.txt` instead |
-| `requires a different Python` | Environment is not Python 3.10 | Recreate it: `uv venv --python 3.10 .venv` |
-| `git clone` says `Repository not found` or asks for a login | The repo is private and you are not a collaborator yet, or Git is not signed in to GitHub | Ask Roberto for the collaborator invite, accept it on GitHub, then clone again (sign in when prompted) |
-| `uv python install` warns `... is not on your PATH` | uv's own Python folder is not on PATH | Safe to ignore: the project uses the Python inside `.venv` |
+Mean score over 10 games (one soup = 20 points), Cramped Room / Forced Coordination. Details are
+in the report.
 
-To get the latest README and code later: `git pull` from the project folder.
-
-### API key
-
-```bash
-cp .env.example .env               # Windows PowerShell: copy .env.example .env
-```
-
-Then put your own `OPENAI_API_KEY` in `.env`.
-
-`.env` is in `.gitignore`. Each of us uses our own key; never commit it.
-
-### Check that everything works
-
-```bash
-python scripts/smoke_test.py       # Windows: python scripts\smoke_test.py
-```
-
-Expected output, and what it means:
-
-- **Both kitchen maps.** `X` counter, `O` onion pile, `P` pot, `D` dish stack, `S` serving
-  window; `↑0` / `↑1` are the two chefs and the direction they face.
-- **`Random-agent team score: 0`.** Expected: random moves almost never complete a soup.
-- **`Simulated step OK ... (original state untouched)`.** The simulator can predict a next
-  state without changing the current one, which is what our search agents rely on.
-- **`Computing MotionPlanner to be saved in ...`.** A one-time cache built per layout; normal.
-- Last line: **`Smoke test passed.`**
-
-Verified on Linux and on Windows (PowerShell, VS Code).
-
-### Watch an episode (graphics)
-
-Overcooked-AI's own renderer (`StateVisualizer`) draws each game state; this script plays one
-episode and saves it as an animated GIF in `results/`:
-
-```bash
-python scripts/watch_episode.py                                  # Forced Coordination, 200 steps
-python scripts/watch_episode.py --layout cramped_room --horizon 100
-python scripts/watch_episode.py --fps 4 --out results/slow.gif   # slower playback
-```
-
-Open the GIF in any browser or image viewer (in VS Code, click it in the Explorer). The top
-bar shows the current orders, the team score and the time step.
-
-Both players are currently `RandomAgent`s, so expect a score of 0 and chefs wandering
-around. To watch our own agents, edit `build_team()` in `scripts/watch_episode.py`. GIFs land
-in `results/`, which git ignores.
-
-### Optional: official verification
-
-The official README verifies an installation by running the library's unit tests from a
-source checkout. Those tests need fixture files that only exist in the clone:
-
-```bash
-git clone https://github.com/HumanCompatibleAI/overcooked_ai.git
-cd overcooked_ai
-uv venv --python 3.10 && uv sync
-source .venv/bin/activate              # Windows: .venv\Scripts\activate
-python testing/overcooked_test.py      # expected: Ran 53 tests ... OK
-```
-
-For a guided tour of the API, see the official
-[Overcooked Tutorial notebook](https://github.com/HumanCompatibleAI/overcooked_ai/blob/master/Overcooked%20Tutorial.ipynb).
-
-## Repository structure
-
-```
-scripts/smoke_test.py   environment check (run this first)
-scripts/watch_episode.py  play one episode and save it as a GIF
-src/agents/             search agents (BFS, depth-limited, A*, greedy best-first)
-src/llm/                LLM partner: state-to-text, prompts, OpenAI calls
-experiments/            scripts that run pairings and layouts
-results/                experiment outputs (ignored by git)
-```
+| Team | v1 | v2 | v3 |
+|---|---|---|---|
+| Search + Search | 20 / 120 | 120 / 120 | 120 / 120 |
+| Search + LLM → Search + Hybrid (v3) | 4 / 0 | 38 / 0 | 120 / 128 |
+| LLM + LLM → Hybrid + Hybrid (v3) | 0 / 0 | 0 / 0 | 118 / 106 |
 
 ## How our code interacts with Overcooked-AI
 
@@ -196,277 +99,20 @@ application uses an SDK without changing the system behind it.
 | Part | Location | Changed by |
 |---|---|---|
 | The game: rules, layouts, simulator | `overcooked_ai_py` (installed in `.venv`) | Nobody, read-only |
-| Search agents | `src/agents/` | Us |
-| LLM partner | `src/llm/` | Us |
-| Experiment runs and results | `experiments/`, `results/` | Us |
+| Search agents, HLAs | `src/agents/` | Us |
+| LLM partner, hybrid agent, GPT chooser | `src/llm/` | Us |
+| Experiment runner and results | `scripts/run_experiments.py`, `results/` | Us |
 
-### The plug-in point: the `Agent` interface
-
-Overcooked-AI defines a base class `Agent` (`overcooked_ai_py.agents.agent`). Every player,
-whether ours or built in (like `RandomAgent`), implements one method:
+## Code
 
 ```
-action(state)  ->  (action, info_dict)
+scripts/play_agents.py        play one game
+scripts/run_experiments.py    run all experiments into results/experiments.csv
+src/agents/search.py          search algorithms, jobs and job rules
+src/agents/search_agent.py    search chef
+src/agents/partner_models.py  partner prediction (v2)
+src/agents/hla.py             high-level actions (v3)
+src/llm/llm_partner.py        move-level LLM chef
+src/llm/llm_job_agent.py      hybrid chef
+src/llm/job_chooser.py        GPT job chooser
 ```
-
-It receives the current `OvercookedState` and returns one of the six actions plus an optional
-dictionary that is saved in the trajectory for later analysis. Both our search agents and the
-LLM partner are classes that inherit from `Agent` and implement `action(state)`.
-
-### What happens each time step
-
-```
-OvercookedEnv (the game)
-   │  current state
-   ├──────────────────────────────┐
-   ▼                              ▼
-Search agent: action(state)     LLM partner: action(state)
-   │  builds a search tree:        │  state → text prompt → GPT → action
-   │  expand node =                │
-   │   mdp.get_state_transition(   │
-   │     state, joint_action)      │
-   │  evaluate with heuristic      │
-   │  return best first move       │
-   ▼                              ▼
-         joint action (a0, a1)
-                  │
-                  ▼
-   OvercookedEnv applies it → new state → repeat until the horizon
-```
-
-- **Real play** happens only in `OvercookedEnv`; it calls each agent's `action(state)` and
-  applies the joint action.
-- **Imagined play** happens inside the search agent: `mdp.get_state_transition(state,
-  joint_action)` returns the next state *without changing* the real one (the property checked
-  by `scripts/smoke_test.py`). The search agent can explore as many future states as its
-  budget allows.
-- The simulator needs a **joint** action (one move per player). Inside the search tree, the
-  partner's move must therefore be **predicted** by a partner model; this is a design decision
-  of the project.
-- `AgentPair(agent_0, agent_1)` assembles a team. In `scripts/smoke_test.py` both slots hold
-  `RandomAgent`; experiments will place a search agent and/or the LLM partner there.
-
-## Game Rules
-
-The rules as Overcooked-AI 2.0.0 implements them for our two layouts (default settings).
-Checked in the library source (`overcooked_mdp.py`) and by simulating one full soup.
-
-**Goal:** deliver onion soups. Each correct soup adds **+20** to the shared team score.
-
-### Making one soup
-
-1. Pick up an onion from an onion pile (`O`) with INTERACT.
-2. Put it in a pot (`P`) with INTERACT. A pot holds up to 3 ingredients.
-3. With **3 onions** in the pot, **start cooking** with INTERACT while holding nothing. The
-   pot does **not** start by itself.
-4. Cooking takes **20 steps**. The chefs can do other things meanwhile.
-5. Take a dish from the dish pile (`D`), then INTERACT on the pot to collect the soup.
-6. Deliver it at the serving window (`S`) with INTERACT: **+20**.
-
-One chef working alone in Cramped Room delivers the first soup at step 43.
-
-### Movement and interaction
-
-- Six actions: north, south, east, west, stay, interact.
-- INTERACT acts on the tile the chef is **facing**. Moving into a counter or wall does not
-  move the chef, it only turns it; this is how a chef faces a pot or dispenser.
-- A chef carries **at most one item**. INTERACT on an empty counter (`X`) puts the item down,
-  and INTERACT on a counter with an item picks it up. This is how handoffs work in Forced
-  Coordination.
-- **Collisions:** if both chefs try to enter the same tile, or to swap places, **both stay
-  where they were**.
-- Everything is **deterministic**: no randomness.
-
-### Scoring
-
-- **Sparse reward (the team score):** +20 per delivered soup that matches an order. In our
-  layouts the only order is onion × 3. A soup with 1 or 2 onions can be cooked but earns 0.
-- **Shaped rewards (not part of the score):** the library also reports small rewards for
-  useful sub-steps: +3 for putting an ingredient in a pot, +3 for picking up a dish when it is
-  useful, +5 for picking up a soup. `get_state_transition` returns both:
-  `info["sparse_reward_by_agent"]` and `info["shaped_reward_by_agent"]`.
-- The game ends after a fixed number of steps, the **horizon**, which we set
-  (`OvercookedEnv.from_mdp(mdp, horizon=...)`; our scripts use 200 to 400).
-
-## Design Decisions
-
-Decisions agreed for the project, with the reason for each.
-
-### Game type: cooperative, with a single shared utility
-
-- Overcooked-AI is a **cooperative (common-payoff) game**: both chefs receive the same reward,
-  +20 per delivered soup, so whatever helps one helps the other.
-- Both players maximize **one shared utility: the team score**. No player has a utility of its
-  own.
-- Why: this follows the professor's guidance to stay with the standard single-utility setting
-  instead of a general-sum game where players have different utilities. With one shared
-  utility, the team can be treated as a single decision-maker and the standard search
-  methods from the course apply directly.
-- Terminology: in the report and slides we call it a *cooperative (common-payoff) game* with a
-  *single shared utility*.
-
-### Consequences for the objectives
-
-- **Dropped:** the K-weighted individual utility terms from sub-objective 1. Giving each
-  player its own term would create different utilities per player, the setting we decided to
-  avoid.
-- **Kept as a measurement only:** each player's contribution (subtask share: the steps each
-  player completed in delivered soups). It is reported after the game and never changes what
-  either player is trying to maximize.
-- **The search agent** optimizes the shared team score over joint actions
-  `(own action, partner action)`.
-
-### Still open
-
-- How the search agent predicts the partner's move inside its search tree (the partner
-  model).
-- Whether the search treats states that differ only in `timestep` as the same node (see
-  [State Representation](#state-representation)).
-
-## State Representation
-
-Overcooked-AI splits the game into a **static map** and a **dynamic state**. Everything below
-was checked against the library source and a live game.
-
-### Static part: the map (in `mdp`, not in the state)
-
-`mdp.terrain_mtx` holds the kitchen layout, which never changes during a game, so it is not
-copied into every state. Cramped Room:
-
-```
-mdp.terrain_mtx = [['X','X','P','X','X'],      X counter   O onion pile   P pot
-                   ['O',' ',' ',' ','O'],      D dish pile S serving window
-                   ['X',' ',' ',' ','X'],      ' ' floor (walkable)
-                   ['X','D','X','S','X']]
-```
-
-**Coordinates** are `(x, y)` = (column, row), with `(0, 0)` at the top-left and `y` growing
-downward. So the pot above is at `(2, 0)`, and moving **north** is `(0, -1)`.
-
-### Dynamic part: `OvercookedState`
-
-| Field | Contents | Example |
-|---|---|---|
-| `players` | Tuple with one `PlayerState` per chef: `position`, `orientation`, `held_object` | `position=(1, 2)`, `orientation=(0, -1)` (facing north), `held_object=None` |
-| `objects` | Dict `position → object` for everything lying in the world: items on counters and soups in pots | `{}` at the start |
-| `timestep` | Number of steps played so far | `0` at the start |
-| `all_orders` / `bonus_orders` | Requested recipes | `[{'ingredients': ('onion', 'onion', 'onion')}]` |
-
-Objects are `ObjectState` (onion, dish, ...) or, in pots, `SoupState`. A soup exposes
-`ingredients`, `is_cooking` and `is_ready`. Its `recipe` and `cook_time` raise an error until
-the soup has started cooking, so check `is_cooking` first.
-
-### Example: six steps in Cramped Room
-
-Chef 0 moves north, turns west, picks up an onion, moves east, turns north and puts the onion
-in the pot. The resulting state:
-
-```
-players[0].held_object  →  None             (the onion is now in the pot)
-objects                 →  {(2, 0): SoupState(ingredients=['onion'], is_cooking=False)}
-timestep                →  6
-
-mdp.state_string(state):
-X       X       P{ø     X       X           P{ø = pot containing one onion
-O               ↑0      ↑1      O           ↑0 / ↑1 = chef 0 / chef 1, facing north
-X                               X
-X       D       X       S       X
-```
-
-### Equality and hashing (matters for search)
-
-- States are **hashable**, so they can go in a Python `set` or `dict` (for example a visited
-  set or a cost table).
-- `state1 == state2` **includes `timestep`**: two states with the same positions, objects and
-  orders but a different step number are *not* equal. The hash ignores the timestep, but
-  equality does not.
-- `state1.time_independent_equal(state2)` compares everything **except** the timestep.
-- Whether the search treats "same situation, different timestep" as one node or two is a
-  **project design decision**.
-
-### Useful methods
-
-| Method | Purpose |
-|---|---|
-| `mdp.get_state_transition(state, joint_action)` | Next state for a joint action (input state untouched) |
-| `state.deepcopy()` | Independent copy of a state |
-| `mdp.state_string(state)` | Text drawing of the state (as above) |
-| `state.to_dict()` / `OvercookedState.from_dict(d)` | Convert to and from plain dictionaries (for logging or saving) |
-
-## Developing with this setup
-
-### Daily routine
-
-```bash
-git pull                              # get your teammate's latest work
-.venv\Scripts\activate                # Windows (macOS/Linux: source .venv/bin/activate)
-uv pip install -r requirements.txt    # only if requirements.txt changed in the pull
-python scripts/smoke_test.py          # quick sanity check, optional
-```
-
-### Adding an agent
-
-1. Create a file in `src/agents/` (search agents) or `src/llm/` (LLM partner), for example
-   `src/agents/my_agent.py`.
-2. Define a class that inherits from `overcooked_ai_py.agents.agent.Agent` and implements
-   `action(self, state)`, returning `(action, info_dict)`.
-3. Import it elsewhere as `from src.agents.my_agent import MyAgent`.
-
-What Overcooked-AI gives every agent automatically (verified in the library source):
-
-| Attribute / hook | Set by | Meaning |
-|---|---|---|
-| `self.agent_index` | `AgentPair` | `0` or `1`: which player you are. Your move goes in this position of a joint action |
-| `self.mdp` | `OvercookedEnv`, before each episode | The layout and rules; use `self.mdp.get_state_transition(...)` to simulate |
-| `reset()` | Called between episodes | Override it to clear per-episode memory (call `super().reset()` too) |
-
-Rules of the interface:
-
-- `action(state)` must return one of the six values in `Action.ALL_ACTIONS`.
-- Never modify the `state` you receive; simulate on the states returned by
-  `get_state_transition` instead.
-- Use `info_dict` to record anything useful for analysis (for example nodes expanded or
-  decision time). It is stored in the episode record under `ep_infos`.
-
-### Trying an agent
-
-Edit `build_team()` in `scripts/watch_episode.py`, put your agent in one of the two slots,
-then run `python scripts/watch_episode.py` and open the GIF in `results/`. Keep
-`scripts/smoke_test.py` passing.
-
-Any new script in `scripts/` or `experiments/` that imports from `src/` needs the same
-three lines at the top that `watch_episode.py` has:
-
-```python
-import sys
-from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-```
-
-### Working together on GitHub
-
-- `git pull` before you start and `git push` when a piece works; keep commits small.
-- If you change `requirements.txt`, tell your teammate so they rerun the install.
-- `results/` and `.env` are git-ignored. Share a result you want to keep by saving a
-  summary elsewhere (for example `experiments/`), never by committing your `.env`.
-- To avoid conflicts, agree on who edits which file; separate files per agent help.
-
-## Overcooked-AI pieces we will use
-
-| What | Where |
-|---|---|
-| Load a layout | `OvercookedGridworld.from_layout_name("forced_coordination")` |
-| Start state | `mdp.get_standard_start_state()` |
-| Simulate a joint action (deterministic; does not modify the input state) | `mdp.get_state_transition(state, (a0, a1))` |
-| The 6 actions | `Action.ALL_ACTIONS`: N, S, E, W, STAY, INTERACT |
-| Run a full episode | `OvercookedEnv.from_mdp(mdp, horizon=400)` + `AgentPair(...)` |
-| Text view of a state | `mdp.state_string(state)` |
-| Base class for our agents | `overcooked_ai_py.agents.agent.Agent` (implement `action(state)`) |
-| Build a two-player team | `AgentPair(agent_0, agent_1)` |
-| Draw a state as an image | `StateVisualizer().render_state(state, grid=mdp.terrain_mtx)` |
-
-## References
-
-- Carroll et al. (2019). *On the Utility of Learning about Humans for Human-AI Coordination.* NeurIPS 2019. Layouts: §4.1, Fig. 3. [arXiv:1910.05789](https://arxiv.org/abs/1910.05789)
-- Agashe et al. (2023). *LLM-Coordination: Evaluating and Analyzing Multi-agent Coordination Abilities in Large Language Models.* [arXiv:2310.03903](https://arxiv.org/abs/2310.03903) · [code](https://github.com/eric-ai-lab/llm_coordination)
-- Overcooked-AI: [github.com/HumanCompatibleAI/overcooked_ai](https://github.com/HumanCompatibleAI/overcooked_ai)
