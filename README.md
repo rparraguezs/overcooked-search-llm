@@ -58,6 +58,8 @@ Check the install with `python scripts/smoke_test.py`; the last line should be `
 python scripts/play_agents.py --partner recognize --convention                      # v2, two search chefs
 python scripts/play_agents.py --team search+hybrid --partner recognize --convention  # v3 (uses GPT)
 python scripts/run_experiments.py --repeats 10                                       # all results in the report
+python scripts/play_agents.py --help                                                 # list all options
+python scripts/run_experiments.py --help                                             # list runner options
 ```
 
 Options of `play_agents.py`:
